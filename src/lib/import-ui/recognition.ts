@@ -6,10 +6,20 @@
 // map. Other visible sheets laid out like a sheet that is handled (the second
 // company's budget sheet) become new report types too, so no sheet is skipped
 // without the user seeing it. A template whose header row was picked by hand is
-// matched against the sheet read at that row.
-import type { SignatureDiff } from "@/lib/contracts";
+// matched against the sheet read at that row. Templates with the same headers
+// but different fixed companies (one per company) are told apart by the company
+// the file itself names; a file that clearly names one company is never run with
+// a template fixed to the other, unless the template's own sheet is named after
+// its company (a budget workbook with one sheet per company).
+import type { CompanyCode, CompanySource, SignatureDiff } from "@/lib/contracts";
 import { normalizeHeader } from "@/lib/core/normalize";
-import { diffSignature, matchTemplates } from "@/lib/ingest/recognize";
+import {
+  diffSignature,
+  matchTemplates,
+  suggestCompany,
+  type CompanySuggestion,
+} from "@/lib/ingest/recognize";
+import type { QueueItem } from "./queue";
 
 export interface RecognitionTemplate {
   id: string;
@@ -22,6 +32,8 @@ export interface RecognitionTemplate {
   updatedAt?: string;
   /** 0-based header row saved with the template (picked by hand). */
   headerRow?: number;
+  /** The company every row is booked to, when the template fixes one. */
+  company?: CompanyCode;
 }
 
 /**
@@ -55,11 +67,12 @@ export interface TemplateLike {
   headerSignature: string[];
   sheetHint?: string;
   updatedAt?: string;
-  config: { kind: "table" | "cases" | "sie"; headerRow?: number };
+  config: { kind: "table" | "cases" | "sie"; headerRow?: number; company?: CompanySource };
 }
 
 export function toRecognitionTemplate(t: TemplateLike): RecognitionTemplate {
   const headerRow = t.config.kind === "sie" ? undefined : t.config.headerRow;
+  const company = t.config.company?.kind === "fixed" ? t.config.company.company : undefined;
   return {
     id: t.id,
     name: t.name,
@@ -70,7 +83,53 @@ export function toRecognitionTemplate(t: TemplateLike): RecognitionTemplate {
     ...(t.sheetHint ? { sheetHint: t.sheetHint } : {}),
     ...(t.updatedAt ? { updatedAt: t.updatedAt } : {}),
     ...(headerRow !== undefined ? { headerRow } : {}),
+    ...(company ? { company } : {}),
   };
+}
+
+/**
+ * How a template's fixed company fits the company a file names (file name, org number,
+ * meta lines; see suggestCompany): 1 the same, -1 the other one, 0 when either is open.
+ */
+export function companyFit(
+  template: Pick<RecognitionTemplate, "company">,
+  suggested: CompanyCode | undefined,
+): -1 | 0 | 1 {
+  if (template.company === undefined || suggested === undefined) return 0;
+  return template.company === suggested ? 1 : -1;
+}
+
+/**
+ * From this confidence the company a file names rules out templates fixed to the other
+ * company: an org number (0.98), or "MBR", "MB Restart", "Restart", "MB AB" and the like in
+ * the file name or meta lines. A bare "Miljonbemanning" is weaker and only ranks.
+ */
+export const CONFIDENT_COMPANY = 0.85;
+
+/** The template fixes the other company than the one the file confidently names. */
+export function contradictsCompany(
+  template: Pick<RecognitionTemplate, "company">,
+  suggestion: CompanySuggestion | null | undefined,
+): boolean {
+  return (
+    suggestion !== null &&
+    suggestion !== undefined &&
+    suggestion.confidence >= CONFIDENT_COMPANY &&
+    companyFit(template, suggestion.company) < 0
+  );
+}
+
+/**
+ * The template's sheet hint names the company the template fixes ("MB AB", "MB Restart"): on
+ * that sheet the sheet, not the file, says which company. A generic name ("Blad1", "Deltagare")
+ * is shared by both companies' exports and says nothing.
+ */
+export function sheetNamesCompany(t: Pick<RecognitionTemplate, "company" | "sheetHint">): boolean {
+  return (
+    t.company !== undefined &&
+    t.sheetHint !== undefined &&
+    suggestCompany(t.sheetHint, [])?.company === t.company
+  );
 }
 
 /** Below this header overlap a file is a new report type, not a changed one. */
@@ -86,6 +145,8 @@ export interface RecognitionInput {
   signaturesAt?: Record<string, Record<number, string[]>>;
   /** Sheet order of the workbook, for a stable job order. */
   sheetOrder?: string[];
+  /** sheet name -> company the file names (suggestCompany), if any. */
+  companies?: Record<string, CompanySuggestion | null>;
   templates: readonly RecognitionTemplate[];
 }
 
@@ -157,20 +218,34 @@ export function planJobs(input: RecognitionInput): Job[] {
       const s = signatureFor(t, sheet, input);
       return matchTemplates(s.signature, [t]).map((m) => ({ m, t, s }));
     });
-    // A sheet that has its own templates (by hint) prefers them over generic ones.
-    const ranked = matches.sort(
-      (a, b) =>
-        Number(b.m.diff.compatible) - Number(a.m.diff.compatible) ||
-        Number(ownSheet(b.t, input) === sheet) - Number(ownSheet(a.t, input) === sheet) ||
-        Number(Boolean(b.t.sheetHint)) - Number(Boolean(a.t.sheetHint)) ||
-        b.m.score - a.m.score ||
-        (b.t.updatedAt ?? "").localeCompare(a.t.updatedAt ?? "") ||
-        (a.t.id < b.t.id ? -1 : a.t.id > b.t.id ? 1 : 0),
-    );
+    const isOwn = (t: RecognitionTemplate) => ownSheet(t, input) === sheet;
+    // A sheet's own template is shown as changed however much the sheet changed.
+    const resembles = (x: (typeof matches)[number]) =>
+      x.m.diff.compatible || x.m.score >= DRIFT_MIN_SCORE || isOwn(x.t);
+    // The two companies' exports share headers, so a file that clearly names one company
+    // must not be booked with the other's template, however well it matches. A sheet's own
+    // template stays when the sheet is named after the template's company.
+    const suggestion = input.companies?.[sheet];
+    const ruledOut = (x: (typeof matches)[number]) =>
+      !(isOwn(x.t) && sheetNamesCompany(x.t)) && contradictsCompany(x.t, suggestion);
+    // A sheet that has its own templates (by hint) prefers them over generic ones. The
+    // company only decides between otherwise equal matches: one template per company.
+    const company = suggestion?.company;
+    const ranked = matches
+      .filter((x) => !ruledOut(x))
+      .sort(
+        (a, b) =>
+          Number(b.m.diff.compatible) - Number(a.m.diff.compatible) ||
+          Number(isOwn(b.t)) - Number(isOwn(a.t)) ||
+          Number(Boolean(b.t.sheetHint)) - Number(Boolean(a.t.sheetHint)) ||
+          b.m.score - a.m.score ||
+          companyFit(b.t, company) - companyFit(a.t, company) ||
+          (b.t.updatedAt ?? "").localeCompare(a.t.updatedAt ?? "") ||
+          (a.t.id < b.t.id ? -1 : a.t.id > b.t.id ? 1 : 0),
+      );
     const best = ranked[0];
-    if (!best) continue;
-    const signature = best.s.atRow ? { signature: best.s.signature } : {};
-    if (best.m.diff.compatible) {
+    const signature = best?.s.atRow ? { signature: best.s.signature } : {};
+    if (best?.m.diff.compatible) {
       jobs.push({
         kind: "known",
         sheetName: sheet,
@@ -178,8 +253,7 @@ export function planJobs(input: RecognitionInput): Job[] {
         score: best.m.score,
         ...signature,
       });
-    } else if (best.m.score >= DRIFT_MIN_SCORE || ownSheet(best.t, input) === sheet) {
-      // A sheet's own template is shown as changed however much the sheet changed.
+    } else if (best && resembles(best)) {
       jobs.push({
         kind: "drift",
         sheetName: sheet,
@@ -188,6 +262,9 @@ export function planJobs(input: RecognitionInput): Job[] {
         diff: best.m.diff,
         ...signature,
       });
+    } else if (matches.some((x) => ruledOut(x) && resembles(x))) {
+      // Only the other company's template fits: the user maps one for this company.
+      jobs.push({ kind: "new", sheetName: sheet });
     }
   }
   if (jobs.length === 0) jobs.push({ kind: "new", sheetName: input.defaultSheet });
@@ -218,6 +295,26 @@ export function planJobs(input: RecognitionInput): Job[] {
   return order.length > 0
     ? jobs.sort((a, b) => order.indexOf(a.sheetName) - order.indexOf(b.sheetName))
     : jobs;
+}
+
+/**
+ * Whether a just-saved template runs another queued card right away: a new or changed
+ * card with compatible headers on the template's sheet, unless the card clearly names
+ * the other company than the one the template fixes (that card gets a template of its
+ * own). The same rule as planJobs, so a card is treated alike whether it was queued when
+ * the template was saved or dropped afterwards.
+ */
+export function runsWithSavedTemplate(
+  template: RecognitionTemplate,
+  item: Pick<QueueItem, "status" | "signature" | "sourceSheet" | "suggestions">,
+): boolean {
+  if ((item.status !== "new" && item.status !== "drift") || !item.signature) return false;
+  if (template.sheetHint && item.sourceSheet && item.sourceSheet !== template.sheetHint) {
+    return false;
+  }
+  const namedSheet = item.sourceSheet === template.sheetHint && sheetNamesCompany(template);
+  if (!namedSheet && contradictsCompany(template, item.suggestions.company)) return false;
+  return diffSignature(template.headerSignature, item.signature).compatible;
 }
 
 export interface DriftChange {

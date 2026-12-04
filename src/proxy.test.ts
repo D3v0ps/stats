@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+// What Next renders with: it must find the proxy's nonce in the policy.
+import { getScriptNonceFromHeader } from "next/dist/server/app-render/get-script-nonce-from-header";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { config, isPublicPath, proxy } from "./proxy";
 
@@ -10,8 +12,12 @@ function stubSupabaseEnv() {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
 }
 
-function request(path: string, cookies: Record<string, string> = {}) {
-  const req = new NextRequest(new URL(path, "https://stats.example.se"));
+function request(
+  path: string,
+  cookies: Record<string, string> = {},
+  base = "https://stats.example.se",
+) {
+  const req = new NextRequest(new URL(path, base));
   for (const [name, value] of Object.entries(cookies)) req.cookies.set(name, value);
   return req;
 }
@@ -21,6 +27,28 @@ const location = (res: Response) => {
   const value = res.headers.get("location");
   return value ? new URL(value).pathname : null;
 };
+
+const CSP = "content-security-policy";
+const directive = (policy: string, name: string) =>
+  policy
+    .split("; ")
+    .find((part) => part === name || part.startsWith(`${name} `))
+    ?.split(" ")
+    .slice(1);
+
+/** A pass-through whose policy the browser enforces and whose nonce Next stamps on scripts. */
+function expectCsp(res: Response): string {
+  expect(isNext(res)).toBe(true);
+  const policy = res.headers.get(CSP) ?? "";
+  expect(policy).toMatch(/^default-src 'self'; script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
+  // Next renders with the request headers, which reach it only through these overrides.
+  expect(res.headers.get("x-middleware-override-headers")?.split(",")).toContain(CSP);
+  expect(res.headers.get(`x-middleware-request-${CSP}`)).toBe(policy);
+  const nonce = getScriptNonceFromHeader(policy);
+  expect(nonce).toBeDefined();
+  expect(policy).toContain(`'nonce-${nonce}'`);
+  return policy;
+}
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -84,15 +112,20 @@ describe("proxy without Supabase configuration", () => {
 
   it("lets the login page render its configuration notice", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    const res = await proxy(request("/logga-in"));
-    expect(isNext(res)).toBe(true);
+    const policy = expectCsp(await proxy(request("/logga-in")));
+    expect(directive(policy, "connect-src")).toEqual(["'self'"]);
+  });
+
+  it("still sends the policy on public paths", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    expectCsp(await proxy(request("/delad/token")));
   });
 });
 
 describe("proxy with Supabase configured", () => {
-  it("passes share links and assets through untouched", async () => {
+  it("lets anonymous visitors open share links and assets", async () => {
     stubSupabaseEnv();
-    expect(isNext(await proxy(request("/delad/token")))).toBe(true);
+    expectCsp(await proxy(request("/delad/token")));
     expect(isNext(await proxy(request("/brand/x.png")))).toBe(true);
   });
 
@@ -109,7 +142,42 @@ describe("proxy with Supabase configured", () => {
 
   it("shows the login page to anonymous visitors", async () => {
     stubSupabaseEnv();
-    expect(isNext(await proxy(request("/logga-in")))).toBe(true);
+    const policy = expectCsp(await proxy(request("/logga-in")));
+    expect(directive(policy, "connect-src")).toEqual(["'self'", SUPABASE_URL]);
+  });
+
+  describe("Content-Security-Policy", () => {
+    it("uses a fresh nonce for every request", async () => {
+      stubSupabaseEnv();
+      const nonces = new Set<string | undefined>();
+      for (let i = 0; i < 5; i++) {
+        nonces.add(getScriptNonceFromHeader(expectCsp(await proxy(request("/logga-in")))));
+      }
+      expect(nonces.size).toBe(5);
+    });
+
+    it("replaces a policy the client sent", async () => {
+      stubSupabaseEnv();
+      const req = request("/logga-in");
+      req.headers.set(CSP, "script-src 'nonce-chosenbytheclient'");
+      expect(expectCsp(await proxy(req))).not.toContain("chosenbytheclient");
+    });
+
+    it("is strict in production and still works over plain http", async () => {
+      stubSupabaseEnv();
+      vi.stubEnv("NODE_ENV", "production");
+      // next start opened through its network address: upgrading would send /_next/static to https.
+      const policy = expectCsp(await proxy(request("/logga-in", {}, "http://192.168.1.20:3000")));
+      expect(directive(policy, "script-src")).not.toContain("'unsafe-eval'");
+      expect(directive(policy, "upgrade-insecure-requests")).toBeUndefined();
+    });
+
+    it("allows eval in development", async () => {
+      stubSupabaseEnv();
+      vi.stubEnv("NODE_ENV", "development");
+      const policy = expectCsp(await proxy(request("/logga-in")));
+      expect(directive(policy, "script-src")).toContain("'unsafe-eval'");
+    });
   });
 
   describe("signed in", () => {
@@ -148,26 +216,34 @@ describe("proxy with Supabase configured", () => {
 
     function stubAuthServer() {
       // HS256 tokens are verified by asking the Auth server for the user.
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async (input: RequestInfo | URL) => {
-          const url = String(input instanceof Request ? input.url : input);
-          if (url.endsWith("/auth/v1/user")) {
-            return new Response(JSON.stringify(user), {
-              status: 200,
-              headers: { "content-type": "application/json" },
-            });
-          }
-          return new Response("{}", { status: 404 });
-        }),
-      );
+      const authServer = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url.endsWith("/auth/v1/user")) {
+          return new Response(JSON.stringify(user), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response("{}", { status: 404 });
+      });
+      vi.stubGlobal("fetch", authServer);
+      return authServer;
     }
+
+    it("passes share links and assets through without verifying the session", async () => {
+      stubSupabaseEnv();
+      // The Auth server would accept the session, so only the public-path short-circuit keeps
+      // the proxy from asking it.
+      const authServer = stubAuthServer();
+      expectCsp(await proxy(request("/delad/token", sessionCookie)));
+      expect(isNext(await proxy(request("/brand/x.png", sessionCookie)))).toBe(true);
+      expect(authServer).not.toHaveBeenCalled();
+    });
 
     it("lets signed-in users through to protected pages", async () => {
       stubSupabaseEnv();
       stubAuthServer();
-      const res = await proxy(request("/utforska", sessionCookie));
-      expect(isNext(res)).toBe(true);
+      expectCsp(await proxy(request("/utforska", sessionCookie)));
     });
 
     it("sends signed-in users away from the login page", async () => {
@@ -218,6 +294,34 @@ describe("proxy with Supabase configured", () => {
       );
       // Responses that set auth cookies must never be cached by a CDN.
       expect(res.headers.get("cache-control")).toMatch(/no-store/);
+    });
+
+    it("keeps the policy on the response that carries refreshed cookies", async () => {
+      stubSupabaseEnv();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input instanceof Request ? input.url : input);
+          if (url.includes("/auth/v1/token?grant_type=refresh_token")) {
+            return Response.json({
+              access_token: accessToken,
+              token_type: "bearer",
+              expires_in: 3600,
+              expires_at: now + 3600,
+              refresh_token: "new-refresh-token",
+              user,
+            });
+          }
+          if (url.endsWith("/auth/v1/user")) return Response.json(user);
+          return new Response("{}", { status: 404 });
+        }),
+      );
+      // setAll replaces the response; the page must still render with the policy it carries.
+      const res = await proxy(request("/utforska", expiredCookie("expired.token.sig")));
+      expectCsp(res);
+      const refreshed = res.headers.getSetCookie().find((c) => c.startsWith("sb-abcdefgh"));
+      expect(refreshed).toBeDefined();
+      expect(res.headers.get("x-middleware-request-cookie")).toContain(refreshed!.split(";")[0]);
     });
 
     it("clears a revoked session's cookies on the way to /logga-in", async () => {

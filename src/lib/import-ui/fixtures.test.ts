@@ -19,7 +19,12 @@ import {
   toTemplateConfig,
   validateMapping,
 } from "./mapping";
-import { planJobs, templateHints, type RecognitionTemplate } from "./recognition";
+import {
+  planJobs,
+  templateHints,
+  toRecognitionTemplate,
+  type RecognitionTemplate,
+} from "./recognition";
 import {
   MANIFEST,
   SEED_CATALOG,
@@ -39,9 +44,9 @@ function ok<T extends IngestResponse>(res: IngestResponse): T {
 const service = new IngestService();
 const TODAY = "2026-10-12";
 
-async function load(file: string): Promise<ReadResponse> {
+async function load(file: string, fileName = file): Promise<ReadResponse> {
   return ok<ReadResponse>(
-    await service.handle({ op: "read", fileId: file, fileName: file, bytes: fixtureBytes(file) }),
+    await service.handle({ op: "read", fileId: fileName, fileName, bytes: fixtureBytes(file) }),
   );
 }
 
@@ -209,28 +214,35 @@ describe("fixture files through the mapping helpers", () => {
     expect(preview.rows).toHaveLength(20);
     expect(preview.sums.timmar?.sum).toBeGreaterThan(0);
   });
+
+  it("keeps five-digit order amounts instead of removing them as postal codes", async () => {
+    const file = "workbuster_ordrar_MBAB.xlsx";
+    const res = await inspect(file, templatesOf(file)[0]!);
+    expect(res.columns.find((c) => c.name === "belopp")).toMatchObject({
+      personal: false,
+      locked: false,
+    });
+    expect(res.suggestions.find((s) => s.column === "belopp")).toMatchObject({
+      usage: "measure",
+      keep: true,
+      personal: false,
+    });
+  });
 });
 
 function recognitionTemplates(files: string[]): RecognitionTemplate[] {
   return files.flatMap((file) =>
-    templatesOf(file).map((t, i) => ({
-      id: `${file}#${i}`,
-      name: t.name,
-      datasetKey: t.datasetKey,
-      kind: t.config.kind,
-      version: t.version,
-      headerSignature: t.headerSignature,
-      ...(t.sheetHint ? { sheetHint: t.sheetHint } : {}),
-    })),
+    templatesOf(file).map((t, i) => toRecognitionTemplate({ ...t, id: `${file}#${i}` })),
   );
 }
 
-async function recognize(file: string, templates: RecognitionTemplate[]) {
-  const read = await load(file);
+/** Recognize a fixture file, optionally uploaded under another file name. */
+async function recognize(file: string, templates: RecognitionTemplate[], fileName = file) {
+  const read = await load(file, fileName);
   const res = ok<RecognizeResponse>(
     await service.handle({
       op: "recognize",
-      fileId: file,
+      fileId: fileName,
       hints: templateHints(templates),
       today: TODAY,
     }),
@@ -239,6 +251,9 @@ async function recognize(file: string, templates: RecognitionTemplate[]) {
     defaultSheet: res.defaultSheet,
     sheetForHint: res.sheetForHint,
     signatures: Object.fromEntries(Object.entries(res.sheets).map(([k, v]) => [k, v.signature])),
+    companies: Object.fromEntries(
+      Object.entries(res.sheets).map(([k, v]) => [k, v.companySuggestion]),
+    ),
     sheetOrder: read.sheets.map((s) => s.name),
     templates,
   });
@@ -255,6 +270,43 @@ describe("recognition of the fixture files", () => {
       expect(jobs[0]?.kind, f.file).toBe("known");
       if (jobs[0]?.kind === "known") expect(jobs[0].template.datasetKey).toBe(f.datasetKey);
     }
+  });
+
+  it("tells the Workbuster deltagare templates of the two companies apart", async () => {
+    const files = ["workbuster_deltagare_MBAB.xlsx", "workbuster_deltagare_MBR.xlsx"];
+    const [mbab, mbr] = recognitionTemplates(files);
+    if (!mbab || !mbr) throw new Error("one template per company expected");
+    expect(mbab.headerSignature).toEqual(mbr.headerSignature);
+    for (const [newer, older] of [
+      [mbab, mbr],
+      [mbr, mbab],
+    ] as const) {
+      const templates = [
+        { ...newer, updatedAt: "2026-10-01" },
+        { ...older, updatedAt: "2026-01-01" },
+      ];
+      for (const file of files) {
+        const jobs = await recognize(file, templates);
+        expect(jobs, file).toMatchObject([
+          { kind: "known", template: { company: entry(file).choices.company } },
+        ]);
+      }
+    }
+  });
+
+  it("maps the MB Restart deltagare file as new when only the MB AB template exists", async () => {
+    const [mbab] = recognitionTemplates(["workbuster_deltagare_MBAB.xlsx"]);
+    if (!mbab) throw new Error("MB AB template expected");
+    expect(await recognize("workbuster_deltagare_MBR.xlsx", [mbab])).toEqual([
+      { kind: "new", sheetName: expect.any(String) },
+    ]);
+    expect(await recognize("workbuster_deltagare_MBAB.xlsx", [mbab])).toMatchObject([
+      { kind: "known", template: { id: mbab.id } },
+    ]);
+    // The export's meta lines name MB Restart too, so a neutral file name changes nothing.
+    expect(
+      await recognize("workbuster_deltagare_MBR.xlsx", [mbab], "deltagare_export.xlsx"),
+    ).toEqual([{ kind: "new", sheetName: expect.any(String) }]);
   });
 
   it("splits the budget workbook into one job per sheet template", async () => {
@@ -302,6 +354,18 @@ describe("recognition of the fixture files", () => {
   it("treats a file that resembles no template as a new report type", async () => {
     const jobs = await recognize("intelliplan_kundlista.xls", all);
     expect(jobs).toEqual([{ kind: "new", sheetName: expect.any(String) }]);
+  });
+
+  it("decodes the HTML entities of the kundlista", async () => {
+    const file = "intelliplan_kundlista.xls";
+    await load(file);
+    const res = ok<InspectResponse>(await service.handle({ op: "inspect", fileId: file }));
+    expect(res.signature).toEqual(["kundnummer", "kundnamn", "arbetsställe"]);
+    const samples = res.columns.flatMap((c) => c.samples);
+    expect(samples).toEqual(
+      expect.arrayContaining(["Budbee Södertälje", "Terminal Södertälje", "Västberga"]),
+    );
+    expect(samples.some((s) => /&\w+;/.test(s))).toBe(false);
   });
 
   it("suggests month and company for per-upload files", async () => {
