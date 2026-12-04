@@ -170,10 +170,13 @@ describe("grid classes", () => {
     const [money, volume, quality, charts] = blocks;
     expect(blockClass(money!)).toContain("@2xl:grid-cols-2");
     expect(itemClass(money!, 0)).toBe("min-w-0 @4xl:col-span-6 @7xl:col-span-6");
-    expect(itemClass(volume!, 0)).toBe("min-w-0 @2xl:col-span-2 @4xl:col-span-4 @7xl:col-span-4");
+    expect(itemClass(volume!, 0)).toBe("min-w-0 @4xl:col-span-6 @7xl:col-span-3");
     expect(itemClass(quality!, 1)).toBe("min-w-0 @4xl:col-span-6 @7xl:col-span-3");
     expect(blockClass(charts!)).not.toContain("@2xl:grid-cols-2");
     expect(itemClass(charts!, 0)).toBe("min-w-0 @4xl:col-span-8");
     expect(itemClass(charts!, 1)).toBe("min-w-0 @4xl:col-span-4");
+    // Three cards in a row: the first spans both columns of the two-column layout.
+    const three = { kind: "kpi" as const, widgets: volume!.widgets.slice(0, 3) };
+    expect(itemClass(three, 0)).toBe("min-w-0 @2xl:col-span-2 @4xl:col-span-6 @7xl:col-span-3");
   });
 });

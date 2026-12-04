@@ -3,10 +3,10 @@ import { anchorHint, effectiveAnchor, hintCoverageRange, monthOptions } from "./
 
 const NAMES = {
   resultat: "Resultat",
-  aktiva_deltagare: "Aktiva deltagare",
   timmar: "Fakturerade timmar",
+  af_intakt: "AF-ersättning",
 };
-const full = (m: string) => ({ resultat: [m], aktiva_deltagare: [m], timmar: [m] });
+const full = (m: string) => ({ resultat: [m], timmar: [m], af_intakt: [m] });
 
 describe("period helpers", () => {
   it("lists months newest first, including a selected older month", () => {
@@ -40,8 +40,8 @@ describe("period helpers", () => {
       defaultAnchor: { month: "2026-09", complete: false },
       coverage: {
         resultat: ["2026-08"],
-        aktiva_deltagare: ["2026-08", "2026-09"],
         timmar: ["2026-07", "2026-08"],
+        af_intakt: ["2026-08", "2026-09"],
       },
       metricNames: NAMES,
     });
@@ -54,7 +54,7 @@ describe("period helpers", () => {
 
   it("ignores key metrics the company never reports", () => {
     // MB Restart has no Intelliplan hours: its months are complete without them.
-    const coverage = { resultat: ["2026-09"], aktiva_deltagare: ["2026-09"], timmar: [] };
+    const coverage = { resultat: ["2026-09"], timmar: [], af_intakt: ["2026-09"] };
     expect(
       anchorHint({
         anchor: "2026-09",

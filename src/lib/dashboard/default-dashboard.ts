@@ -19,20 +19,27 @@ const kpi = (id: string, metricKey: string, x: number, y: number, w: number): Wi
 /** Widgets shown only when the window has a budget (hidden instead of an empty chart). */
 export const BUDGET_ONLY_WIDGET_IDS: ReadonlySet<string> = new Set(["intakter-mot-budget"]);
 
+/**
+ * Every widget reads a metric the monthly file pack feeds: the two companies' SIE files, the
+ * Bemanning reconciliation, Intelliplan's sick-leave report and Workbuster's invoices (see
+ * src/lib/import-ui/builtin-templates.ts), or a formula over them.
+ */
 export const DEFAULT_DASHBOARD: DashboardSpec = DashboardSpecSchema.parse({
   name: "Översikt",
   widgets: [
-    // Top KPI row: the money first (wide), then the three volume figures.
+    // Top KPI row: the money first (wide).
     kpi("resultat", "resultat", 0, 0, 6),
     kpi("intakter", "intakter", 6, 0, 6),
-    kpi("aktiva-deltagare", "aktiva_deltagare", 0, 1, 4),
-    kpi("timmar", "timmar", 4, 1, 4),
-    kpi("konsulter", "konsulter", 8, 1, 4),
-    // Second row: quality and flow.
-    kpi("resultatandel", "resultatandel", 0, 2, 3),
-    kpi("faktor", "faktor", 3, 2, 3),
-    kpi("sjukfranvaro", "sjukfranvaro", 6, 2, 3),
-    kpi("nya-deltagare", "nya_deltagare", 9, 2, 3),
+    // Second row: what Arbetsförmedlingen paid for and what Bemanning delivered.
+    kpi("af-intakt", "af_intakt", 0, 1, 3),
+    kpi("fakturerade-deltagare", "fakturerade_deltagare", 3, 1, 3),
+    kpi("timmar", "timmar", 6, 1, 3),
+    kpi("tb1", "tb1", 9, 1, 3),
+    // Third row: margins and quality.
+    kpi("resultatmarginal", "resultatmarginal", 0, 2, 3),
+    kpi("tb-marginal", "tb_marginal", 3, 2, 3),
+    kpi("faktor", "faktor", 6, 2, 3),
+    kpi("sjukfranvaro", "sjukfranvaro", 9, 2, 3),
     // Bento grid.
     {
       id: "resultat-per-manad",
@@ -49,12 +56,20 @@ export const DEFAULT_DASHBOARD: DashboardSpec = DashboardSpecSchema.parse({
       layout: { x: 8, y: 3, w: 4, h: 4 },
     },
     {
-      id: "deltagare-per-verksamhet",
-      title: "Aktiva deltagare per verksamhet",
+      id: "resultat-per-kostnadsstalle",
+      title: "Resultat per kostnadsställe",
       viz: "bar",
-      metricKey: "aktiva_deltagare",
+      metricKey: "resultat",
+      groupBy: "kostnadsstalle",
+      layout: { x: 0, y: 7, w: 4, h: 4 },
+    },
+    {
+      id: "af-intakt-per-verksamhet",
+      title: "AF-ersättning per verksamhet",
+      viz: "bar",
+      metricKey: "af_intakt",
       groupBy: "verksamhet",
-      layout: { x: 0, y: 7, w: 6, h: 4 },
+      layout: { x: 4, y: 7, w: 4, h: 4 },
     },
     {
       id: "timmar-per-kund",
@@ -63,7 +78,7 @@ export const DEFAULT_DASHBOARD: DashboardSpec = DashboardSpecSchema.parse({
       metricKey: "timmar",
       groupBy: "kund",
       topN: 8,
-      layout: { x: 6, y: 7, w: 6, h: 4 },
+      layout: { x: 8, y: 7, w: 4, h: 4 },
     },
     {
       id: "intakter-mot-budget",

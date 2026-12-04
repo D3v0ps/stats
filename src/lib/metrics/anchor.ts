@@ -4,8 +4,11 @@ import { addMonths, compareMonths, lastClosedMonth, type Month } from "../core/m
 import type { MetricDataSource } from "../contracts/metric-query";
 import type { CompanyCode } from "../contracts/domain";
 
-/** Metrics that must all have data for a month to count as complete (the board's top KPIs). */
-export const KEY_METRICS = ["resultat", "aktiva_deltagare", "timmar"] as const;
+/**
+ * Metrics that must all have data for a month to count as complete: one from each monthly
+ * upload that carries money or volume (SIE, the Bemanning reconciliation, Workbuster).
+ */
+export const KEY_METRICS = ["resultat", "timmar", "af_intakt"] as const;
 
 /**
  * Pure selection: the latest month <= lastClosed where every required metric has data.

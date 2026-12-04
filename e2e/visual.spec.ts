@@ -190,7 +190,7 @@ test.describe("signed out", () => {
 });
 
 test.describe("states", () => {
-  for (const widget of ["resultat-per-manad", "deltagare-per-verksamhet"]) {
+  for (const widget of ["resultat-per-manad", "af-intakt-per-verksamhet"]) {
     test(`a chart tooltip on the overview: ${widget}`, async ({ page }) => {
       await page.goto(`/?manad=${REPORT_MONTH}`);
       const card = page.getByTestId(`widget-${widget}`);

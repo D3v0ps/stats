@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { CATALOG_METRICS } from "@/lib/contracts/catalog";
 import { COMPANY_FILTER_LABELS } from "@/lib/contracts/domain";
 import { DashboardSpecSchema } from "@/lib/contracts/dashboard";
-import { resolveWidget } from "@/lib/metrics";
+import { BUILTIN_TEMPLATES } from "@/lib/import-ui/builtin-templates";
+import { KEY_METRICS, resolveWidget } from "@/lib/metrics";
+import { parseFormula, referencedKeys } from "@/lib/metrics/formula";
 import {
   BUDGET_ONLY_WIDGET_IDS,
   DEFAULT_DASHBOARD,
@@ -47,16 +49,70 @@ describe("default dashboard spec", () => {
     expect(kpis).toEqual([
       "resultat",
       "intakter",
-      "aktiva_deltagare",
+      "af_intakt",
+      "fakturerade_deltagare",
       "timmar",
-      "konsulter",
-      "resultatandel",
+      "tb1",
+      "resultatmarginal",
+      "tb_marginal",
       "faktor",
       "sjukfranvaro",
-      "nya_deltagare",
+    ]);
+    const charts = orderedWidgets(DEFAULT_DASHBOARD)
+      .filter((w) => w.viz !== "kpi")
+      .map((w) => [w.viz, w.metricKey, w.groupBy ?? null]);
+    expect(charts).toEqual([
+      ["line", "resultat", null],
+      ["stacked_company", "resultat", null],
+      ["bar", "resultat", "kostnadsstalle"],
+      ["bar", "af_intakt", "verksamhet"],
+      ["toplist", "timmar", "kund"],
+      ["bar", "intakter", null],
     ]);
     const toplist = DEFAULT_DASHBOARD.widgets.find((w) => w.viz === "toplist");
     expect(toplist).toMatchObject({ metricKey: "timmar", groupBy: "kund", topN: 8 });
+  });
+
+  it("shows only metrics the monthly pack produces: SIE, the built-in templates, formulas", () => {
+    const byKey = new Map(CATALOG_METRICS.map((m) => [m.key, m]));
+    const fed = new Map<string, Set<string>>();
+    for (const t of BUILTIN_TEMPLATES) {
+      if (t.config.kind !== "table") continue;
+      const dims = new Set(
+        t.config.columns.flatMap((c) => (c.dimensionKey ? [c.dimensionKey] : [])),
+      );
+      const metrics = [
+        ...t.config.columns.flatMap((c) =>
+          c.usage === "measure" && c.metricKey ? [c.metricKey] : [],
+        ),
+        ...t.config.counters.map((c) => c.metricKey),
+      ];
+      for (const key of metrics) fed.set(key, new Set([...(fed.get(key) ?? []), ...dims]));
+    }
+    const producible = (key: string, seen: string[] = []): boolean => {
+      const m = byKey.get(key);
+      if (!m || seen.includes(key)) return false;
+      if (m.kind === "ledger") return true;
+      if (m.kind === "formula") {
+        const operands = referencedKeys(parseFormula(m.formula ?? ""));
+        return operands.length > 0 && operands.every((k) => producible(k, [...seen, key]));
+      }
+      if (m.kind === "distinct") {
+        return Boolean(
+          m.distinctDimension && fed.get(m.baseMetricKey ?? "")?.has(m.distinctDimension),
+        );
+      }
+      return fed.has(key);
+    };
+    const shown = [...DEFAULT_DASHBOARD.widgets.map((w) => w.metricKey), ...KEY_METRICS];
+    expect(shown.filter((k) => !producible(k))).toEqual([]);
+    // Breakdowns are dimensions those files carry.
+    for (const w of DEFAULT_DASHBOARD.widgets) {
+      if (!w.groupBy) continue;
+      const m = byKey.get(w.metricKey)!;
+      if (m.kind === "ledger") expect(w.groupBy).toBe("kostnadsstalle");
+      else expect(fed.get(w.metricKey)?.has(w.groupBy), w.id).toBe(true);
+    }
   });
 
   it("prefers a valid saved dashboard and falls back otherwise", () => {
@@ -166,7 +222,7 @@ describe("loading dashboard widgets", () => {
       { label: "IKEA", href: `/utforska/kund/${T.ikea}` },
     ]);
     const bars = await loadWidget(
-      DEFAULT_DASHBOARD.widgets.find((w) => w.id === "deltagare-per-verksamhet")!,
+      DEFAULT_DASHBOARD.widgets.find((w) => w.id === "af-intakt-per-verksamhet")!,
       ctx(),
     );
     expect(bars.categoryLinks.map((l) => l.href)).toEqual([
