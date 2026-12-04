@@ -219,10 +219,6 @@ function periodRank(header: string): number {
   return i < 0 ? 0 : PERIOD_HEADERS.length - i;
 }
 
-/** "konsult_id" (or "konsult id", "konsult-id") beside "konsult". */
-const isIdOf = (id: string, label: string) =>
-  id.startsWith(label) && /^[\s_-]?id$/u.test(id.slice(label.length));
-
 function looksLikeCompanyColumn(header: string, values: string[]): boolean {
   if (!/bolag|företag|company/u.test(header)) return false;
   const known = values.filter((v) =>
@@ -351,7 +347,9 @@ export function suggestMappings(table: WorkingTable, opts: SuggestOptions = {}):
     if (m.usage !== "dimension" || !m.dimensionKey) continue;
     const prev = dimensionWinner.get(m.dimensionKey);
     if (!prev) dimensionWinner.set(m.dimensionKey, m);
-    else if (preferForDimension(m.dimensionKey, header(m), header(prev)))
+    else if (
+      preferForDimension(m.dimensionKey, ID_HEADER.test(header(m)), ID_HEADER.test(header(prev)))
+    )
       dimensionWinner.set(m.dimensionKey, m);
   }
   // A column that loses its metric or dimension keeps only its type and personal flags.
@@ -373,15 +371,15 @@ export function suggestMappings(table: WorkingTable, opts: SuggestOptions = {}):
 }
 
 /**
- * Whether `header` should feed the dimension instead of `current` (same dimension twice, as in
- * Intelliplan's "X_Id" + "X" pairs): the label for ordinary dimensions, the id for personal
- * ones (konsult), so names are never stored. Otherwise the first column keeps it.
+ * Whether a column should feed the dimension instead of the one holding it (same dimension
+ * twice, as in Intelliplan's "X_Id" + "X" or Fortnox's "Kundnr" + "Kund"): the label for
+ * ordinary dimensions, the id for personal ones (konsult), so names are never stored.
+ * Otherwise the first column keeps it.
  */
-function preferForDimension(dimensionKey: string, header: string, current: string): boolean {
+function preferForDimension(dimensionKey: string, isId: boolean, currentIsId: boolean): boolean {
+  if (isId === currentIsId) return false;
   const personal = CATALOG_DIMENSIONS.find((d) => d.key === dimensionKey)?.personal ?? false;
-  if (isIdOf(header, current)) return personal;
-  if (isIdOf(current, header)) return !personal;
-  return false;
+  return isId === personal;
 }
 
 /**

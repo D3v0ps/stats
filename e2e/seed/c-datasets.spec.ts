@@ -100,8 +100,8 @@ test("Fortnox kundförsäljning: mapped by hand, one new customer", async ({ pag
   await chooseDataset(page, "fx_kundforsaljning");
   await expect(metricOf(page, "belopp exkl. moms")).toHaveValue("fakturerat_kund");
   await expect(usageOf(page, "fakturadatum")).toHaveValue("period");
-  // Every amount column and the customer number are suggested too; only the amount before VAT
-  // and the customer name are wanted.
+  // Only the amount before VAT and the customer name are wanted; the suggestions already leave
+  // out the customer number, the VAT and the total.
   await ignoreColumns(page, ["kundnr", "moms", "totalt"]);
   await filterRows(page, "fakturanr", "equals", "summa");
   await replacePostnord(page);

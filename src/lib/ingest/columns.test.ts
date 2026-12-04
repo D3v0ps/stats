@@ -260,6 +260,43 @@ describe("suggestMappings", () => {
     expect(suggestMappings(table(["antal timmar"], [[8]]))[0]).toMatchObject({ usage: "measure" });
   });
 
+  it("gives a dimension to the label beside its id, or to the id for konsult", () => {
+    const sales = suggestMappings(
+      table(
+        ["fakturanr", "kundnr", "kund", "fakturadatum", "belopp exkl. moms", "moms", "totalt"],
+        [
+          ["5001", "101", "Kundbolag Alfa AB", "2026-03-01", "1 000 kr", "250 kr", "1 250 kr"],
+          ["5002", "102", "Kundbolag Beta AB", "2026-03-02", "2 000 kr", "500 kr", "2 500 kr"],
+        ],
+      ),
+      { datasetKey: "fx_kundforsaljning" },
+    );
+    expect(sales.map((c) => [c.column, c.usage, c.dimensionKey ?? c.metricKey])).toEqual([
+      ["fakturanr", "ignore", undefined],
+      ["kundnr", "ignore", undefined],
+      ["kund", "dimension", "kund"],
+      ["fakturadatum", "period", undefined],
+      ["belopp exkl. moms", "measure", "fakturerat_kund"],
+      ["moms", "ignore", undefined],
+      ["totalt", "ignore", undefined],
+    ]);
+    const hours = suggestMappings(
+      table(
+        ["konsult", "anställnings id", "timmar"],
+        [
+          ["K-12", "1001", 8],
+          ["K-13", "1002", 7],
+        ],
+      ),
+      { datasetKey: "ip_timmar" },
+    );
+    expect(hours.map((c) => [c.usage, c.dimensionKey])).toEqual([
+      ["ignore", undefined],
+      ["dimension", "konsult"],
+      ["measure", undefined],
+    ]);
+  });
+
   it("does not pick a measure metric across datasets", () => {
     const x = suggestMappings(table(["belopp"], [[100]]), { datasetKey: "ip_fakturering" });
     expect(x[0]!.metricKey).toBeUndefined();
