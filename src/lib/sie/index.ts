@@ -10,11 +10,12 @@ import {
   type MetricTotal,
   type ParseIssue,
 } from "@/lib/contracts";
+import { basAccountName } from "./bas";
 import { buildChecks, countsInResult, resolveCompany } from "./checks";
 import { decodeSie } from "./decode";
 import { fromOre, isResultAccount, toLedger, toOre } from "./ledger";
 import { parseSie, type SieFile } from "./parse";
-import { containsPersonnummer, maskPersonnummer } from "./pii";
+import { maskPersonnummer } from "./pii";
 import { sha256Hex } from "./sha256";
 
 export {
@@ -79,33 +80,35 @@ export function canonicalLedger(rows: LedgerRow[]): string {
   return `[${keys.sort(cmp).join(",")}]`;
 }
 
-function ledgerAccounts(sie: SieFile, company: CompanyCode): LedgerAccount[] {
-  return Object.entries(sie.konto)
-    .map(([account, name]) => ({ company, account: Number(account), name: maskPersonnummer(name) }))
-    .filter((a) => isResultAccount(a.account))
-    .sort((a, b) => a.account - b.account);
+/** Result accounts named in #KONTO, plus BAS names for accounts the rows use without one. */
+function ledgerAccounts(sie: SieFile, company: CompanyCode, rows: LedgerRow[]): LedgerAccount[] {
+  const out = new Map<number, LedgerAccount>();
+  for (const [key, name] of Object.entries(sie.konto)) {
+    const account = Number(key);
+    if (isResultAccount(account))
+      out.set(account, { company, account, name: maskPersonnummer(name) });
+  }
+  for (const r of rows) {
+    const name = out.has(r.account) ? null : basAccountName(r.account);
+    if (name !== null) out.set(r.account, { company, account: r.account, name });
+  }
+  return [...out.values()].sort((a, b) => a.account - b.account);
 }
 
-function ledgerObjects(
-  sie: SieFile,
-  company: CompanyCode,
-  objectDims: number[],
-  rows: LedgerRow[],
-): LedgerObject[] {
+/**
+ * The objects the rows use, named from #OBJEKT (the code when undeclared). Declared objects
+ * without amounts are left out: they would only add empty kostnadsställen to every filter.
+ * The rows already leave out blank codes and personnummer.
+ */
+function ledgerObjects(sie: SieFile, company: CompanyCode, rows: LedgerRow[]): LedgerObject[] {
   const out = new Map<string, LedgerObject>();
-  for (const dimNo of objectDims) {
-    for (const [code, name] of Object.entries(sie.objekt[dimNo] ?? {})) {
-      // Same rule as the rows: blank codes and personnummer never become objects.
-      if (code.trim() === "" || containsPersonnummer(code)) continue;
-      out.set(`${dimNo}|${code}`, { company, dimNo, code, name: maskPersonnummer(name) });
-    }
-  }
-  // Objects used in rows but never declared still need a value to map to.
   for (const r of rows) {
     if (r.dimNo === null || r.objectCode === null) continue;
     const key = `${r.dimNo}|${r.objectCode}`;
-    if (!out.has(key))
-      out.set(key, { company, dimNo: r.dimNo, code: r.objectCode, name: r.objectCode });
+    if (out.has(key)) continue;
+    const declared = sie.objekt[r.dimNo]?.[r.objectCode];
+    const name = declared === undefined ? r.objectCode : maskPersonnummer(declared);
+    out.set(key, { company, dimNo: r.dimNo, code: r.objectCode, name });
   }
   return [...out.values()].sort((a, b) => a.dimNo - b.dimNo || cmp(a.code, b.code));
 }
@@ -184,8 +187,8 @@ export async function ingestSie(
     facts: [],
     ledger: {
       rows,
-      accounts: company ? ledgerAccounts(sie, company) : [],
-      objects: company ? ledgerObjects(sie, company, ledger.diagnostics.objectDims, rows) : [],
+      accounts: company ? ledgerAccounts(sie, company, rows) : [],
+      objects: company ? ledgerObjects(sie, company, rows) : [],
       checks,
     },
     report: {

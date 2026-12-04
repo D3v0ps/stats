@@ -48,8 +48,18 @@ describe.each(SIE_FIXTURES)("parseSie(%s)", (name) => {
     expect(sie.sietyp).toBe("4");
     expect(sie.program).toEqual({ name: "MB Stats testgenerator", version: "1.0" });
     expect(sie.gen).toEqual({ date: "2026-10-05", sign: "Syntetisk" });
+    expect(sie.omfattn).toBeNull();
     expect(sie.fnamn).toBe(truth.companyName);
     expect(sie.orgnr).toBe(truth.orgNr);
+  });
+
+  it("reads #OMFATTN and reports an invalid one", () => {
+    expect(parseSie("#OMFATTN 20261031").omfattn).toBe("2026-10-31");
+    const bad = parseSie("#OMFATTN 20261131");
+    expect(bad.omfattn).toBeNull();
+    expect(bad.issues).toEqual([
+      { lineNo: 1, label: "#OMFATTN", message: "Ogiltigt datum", value: "20261131" },
+    ]);
   });
 
   it("reads fiscal years, newest first", () => {

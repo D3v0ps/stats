@@ -73,9 +73,10 @@ describe.each(SIE_FIXTURES)("buildChecks(%s)", (name) => {
 });
 
 describe("buildChecks warnings on fixtures", () => {
+  const projects = /#PSALDO-rader? för dimension 6 \(Projekt\) togs inte med; bara kostnadsställen/;
   it.each([
-    ["mbab_2026_psaldo.se", [/#PSALDO-rader med flera objekt/]],
-    ["mbab_2026_cumulative.se", [/flera objekt/, /ackumulerade saldon/]],
+    ["mbab_2026_psaldo.se", [/#PSALDO-rader med flera objekt/, projects]],
+    ["mbab_2026_cumulative.se", [/flera objekt/, projects, /ackumulerade saldon/]],
     [
       "mbr_2026_trans_only.se",
       [
@@ -85,10 +86,10 @@ describe("buildChecks warnings on fixtures", () => {
     ],
     [
       "mbab_declared_pc8_but_1252.se",
-      [/anger #FORMAT PC8 men är kodad som Windows-1252/, /flera objekt/],
+      [/anger #FORMAT PC8 men är kodad som Windows-1252/, /flera objekt/, projects],
     ],
     ["mbr_broken_fy.se", []],
-    ["unknown_org.se", [/556677-8890 hör inte till något av bolagen/, /flera objekt/]],
+    ["unknown_org.se", [/556677-8890 hör inte till något av bolagen/, /flera objekt/, projects]],
   ])("%s", (name, patterns) => {
     const { warnings } = checksFor(readSieFixture(name));
     expect(warnings).toHaveLength(patterns.length);
@@ -389,6 +390,67 @@ describe("closing accounts", () => {
     expect(checks.warnings).toEqual([
       "Bokslutsposterna på konto 8990 för 2026 räknas inte i resultatet.",
       "Årets resultat (konto 8999) för 2025 är bokslutsposten och räknas inte i resultatet.",
+    ]);
+  });
+});
+
+describe("export range and names", () => {
+  const base = [
+    "#FORMAT PC8",
+    "#SIETYP 4",
+    "#ORGNR 556959-9318",
+    "#RAR 0 20260101 20261231",
+    '#KONTO 3041 "Försäljning"',
+    "#RES 0 3041 -100.00",
+    "#PSALDO 0 202610 3041 {} -100.00",
+  ];
+
+  it("names ended months the export range left out", () => {
+    const one = checksForText([...base, "#GEN 20261204", "#OMFATTN 20261031"].join("\r\n"));
+    expect(one.warnings).toEqual([
+      "November 2026 saknas i filen (saldon t.o.m. 31 okt 2026) – exportera om när november är bokförd.",
+    ]);
+    const two = checksForText([...base, "#GEN 20270115", "#OMFATTN 20261031"].join("\r\n"));
+    expect(two.warnings).toEqual([
+      "November 2026 och december 2026 saknas i filen (saldon t.o.m. 31 okt 2026) – exportera om när de månaderna är bokförda.",
+    ]);
+  });
+
+  it("says nothing when the export runs to the last ended month", () => {
+    for (const range of [
+      ["#GEN 20261105", "#OMFATTN 20261031"],
+      ["#GEN 20261204", "#OMFATTN 20261130"],
+      ["#GEN 20261204"],
+    ]) {
+      expect(checksForText([...base, ...range].join("\r\n")).warnings, range.join(" ")).toEqual([]);
+    }
+  });
+
+  it("gives accounts without #KONTO their BAS name instead of a warning", () => {
+    const checks = checksForText(
+      [...base, "#GEN 20261105", "#RES 0 8980 86.00", "#PSALDO 0 202610 8980 {} 86.00"].join(
+        "\r\n",
+      ),
+    );
+    expect(checks.warnings).toEqual([]);
+    const unknown = checksForText(
+      [...base, "#GEN 20261105", "#RES 0 6993 5.00", "#PSALDO 0 202610 6993 {} 5.00"].join("\r\n"),
+    );
+    expect(unknown.warnings).toEqual(["Kontonamn saknas (#KONTO) för: 6993."]);
+  });
+
+  it("names the dimensions whose #PSALDO rows are left out", () => {
+    const checks = checksForText(
+      [
+        ...base,
+        "#GEN 20261105",
+        '#DIM 6 "Projekt"',
+        '#PSALDO 0 202610 3041 {6 "P1"} -60.00',
+        '#PSALDO 0 202610 3041 {6 "P2"} -40.00',
+      ].join("\r\n"),
+    );
+    expect(checks.warnings).toEqual([
+      "2 #PSALDO-rader för dimension 6 (Projekt) togs inte med; bara kostnadsställen läses och totalerna påverkas inte.",
     ]);
   });
 });

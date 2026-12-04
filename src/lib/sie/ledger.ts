@@ -44,6 +44,8 @@ export interface LedgerDiagnostics {
   multiObjectRowsIgnored: number;
   /** #PSALDO rows with one object in a dimension outside objectDims; ignored. */
   otherDimRowsIgnored: number;
+  /** The dimensions of those rows, sorted. */
+  otherDims: number[];
   /** #PSALDO rows whose period lies outside their year's #RAR; ignored. */
   psaldoOutsideYear: number;
   /** The object dimensions actually used (objectDims minus personal dimensions). */
@@ -150,6 +152,10 @@ function classify(
   }
   if (!objects.dims.has(first[0])) {
     diag.otherDimRowsIgnored++;
+    if (!diag.otherDims.includes(first[0])) {
+      diag.otherDims.push(first[0]);
+      diag.otherDims.sort((a, b) => a - b);
+    }
     return null;
   }
   if (!objects.keep(first[0], first[1])) return null;
@@ -359,6 +365,7 @@ export function toLedger(
     years: [],
     multiObjectRowsIgnored: 0,
     otherDimRowsIgnored: 0,
+    otherDims: [],
     psaldoOutsideYear: 0,
     objectDims: [],
     personalDimsIgnored: [],

@@ -83,6 +83,8 @@ export interface SieFile {
   sietyp: string | null;
   program: { name: string; version: string | null } | null;
   gen: { date: string; sign: string | null } | null;
+  /** #OMFATTN: the date the balances run to (the export's last booked day). */
+  omfattn: string | null;
   fnamn: string | null;
   orgnr: string | null;
   rar: SieFiscalYear[];
@@ -206,6 +208,7 @@ export function parseSie(input: string): SieFile {
     sietyp: null,
     program: null,
     gen: null,
+    omfattn: null,
     fnamn: null,
     orgnr: null,
     rar: [],
@@ -381,6 +384,12 @@ export function parseSie(input: string): SieFile {
       case "#GEN": {
         const d = parseSieDate(text(f[0]) ?? "");
         if (d) sie.gen = { date: d, sign: text(f[1]) || null };
+        else issue(line.lineNo, label, "Ogiltigt datum", text(f[0]));
+        break;
+      }
+      case "#OMFATTN": {
+        const d = parseSieDate(text(f[0]) ?? "");
+        if (d) sie.omfattn = d;
         else issue(line.lineNo, label, "Ogiltigt datum", text(f[0]));
         break;
       }

@@ -292,4 +292,30 @@ describe("ingestSie specifics", () => {
       ["2026-01", 15],
     ]);
   });
+
+  it("lists only kostnadsställen with amounts and names accounts without #KONTO from BAS", async () => {
+    const text = [
+      "#FORMAT PC8",
+      "#SIETYP 4",
+      "#ORGNR 556959-9318",
+      "#RAR 0 20260101 20261231",
+      '#KONTO 3041 "Försäljning"',
+      '#OBJEKT 1 "100" "Bemanning"',
+      '#OBJEKT 1 "200" "Oanvänt"',
+      "#RES 0 3041 -15.00",
+      "#RES 0 8980 2.00",
+      "#PSALDO 0 202601 3041 {} -15.00",
+      '#PSALDO 0 202601 3041 {1 "100"} -15.00',
+      "#PSALDO 0 202601 8980 {} 2.00",
+    ].join("\r\n");
+    const r = await ingestSie(encodeCp437(text), "x.se");
+    expect(r.ledger?.objects).toEqual([
+      { company: "MBAB", dimNo: 1, code: "100", name: "Bemanning" },
+    ]);
+    expect(r.ledger?.accounts).toEqual([
+      { company: "MBAB", account: 3041, name: "Försäljning" },
+      { company: "MBAB", account: 8980, name: "Övriga skatter" },
+    ]);
+    expect(r.ledger?.checks.warnings).toEqual([]);
+  });
 });

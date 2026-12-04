@@ -2,8 +2,9 @@
 // it covers, the monthly result, and whether the monthly amounts reconcile with
 // the file's own #RES balances. Warnings are Swedish (shown in the review step).
 import { COMPANIES, type CompanyCode, type LedgerRow, type SieChecks } from "@/lib/contracts";
-import { formatDateSv } from "@/lib/core/format-sv";
-import { dateToMonth, formatMonthLong } from "@/lib/core/month";
+import { formatDateSv, formatNumber } from "@/lib/core/format-sv";
+import { addMonths, dateToMonth, formatMonthLong, monthEndDate } from "@/lib/core/month";
+import { basAccountName } from "./bas";
 import type { DecodedSie } from "./decode";
 import { fromOre, isClosingAccount, isResultAccount, toOre, type LedgerResult } from "./ledger";
 import type { SieFile } from "./parse";
@@ -38,7 +39,7 @@ export function resolveCompany(orgNr: string | null | undefined): CompanyCode | 
 }
 
 function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
+  return `${formatNumber(n)} ${n === 1 ? one : many}`;
 }
 
 /** "a", "a och b", "a, b och c" */
@@ -68,6 +69,21 @@ export function resultPerMonth(
   return [...perMonth.keys()]
     .sort()
     .map((month) => ({ month, result: fromOre(-(perMonth.get(month) ?? 0)) }));
+}
+
+/**
+ * Months of the current fiscal year that had ended when the file was made (#GEN) but lie
+ * after the day its balances run to (#OMFATTN): the export range stopped short of them.
+ */
+function monthsNotExported(sie: SieFile): string[] {
+  const year = sie.rar.find((r) => r.yearNo === 0);
+  if (!sie.omfattn || !sie.gen || !year) return [];
+  const out: string[] = [];
+  const last = dateToMonth(year.end < sie.gen.date ? year.end : sie.gen.date);
+  for (let m = dateToMonth(sie.omfattn); m <= last; m = addMonths(m, 1)) {
+    if (monthEndDate(m) > sie.omfattn && monthEndDate(m) < sie.gen.date) out.push(m);
+  }
+  return out;
 }
 
 /** "2025", or "2025/26" for a broken fiscal year. */
@@ -148,6 +164,14 @@ export function buildChecks({ sie, decoded, ledger }: BuildChecksInput): SieChec
       `${plural(diag.multiObjectRowsIgnored, "#PSALDO-rad", "#PSALDO-rader")} med flera objekt ignorerades.`,
     );
   }
+  if (diag.otherDimRowsIgnored > 0) {
+    const dims = diag.otherDims.map((d) => (sie.dim[d] ? `${d} (${sie.dim[d]})` : `${d}`));
+    warnings.push(
+      `${plural(diag.otherDimRowsIgnored, "#PSALDO-rad", "#PSALDO-rader")} för ` +
+        `${dims.length === 1 ? "dimension" : "dimensionerna"} ${joinSv(dims)} togs inte med; ` +
+        "bara kostnadsställen läses och totalerna påverkas inte.",
+    );
+  }
   if (diag.psaldoOutsideYear > 0) {
     warnings.push(
       `${plural(diag.psaldoOutsideYear, "#PSALDO-rad", "#PSALDO-rader")} ligger utanför sitt räkenskapsår och togs inte med.`,
@@ -219,6 +243,16 @@ export function buildChecks({ sie, decoded, ledger }: BuildChecksInput): SieChec
           `Siffrorna för ${one ? "den månaden" : "de månaderna"} kan vara ofullständiga.`,
       );
     }
+    const missing = monthsNotExported(sie);
+    if (missing.length > 0 && sie.omfattn) {
+      const one = missing.length === 1;
+      const names = joinSv(missing.map(formatMonthLong));
+      warnings.push(
+        `${names.charAt(0).toLocaleUpperCase("sv-SE")}${names.slice(1)} saknas i filen ` +
+          `(saldon t.o.m. ${formatDateSv(sie.omfattn)}) – exportera om när ` +
+          `${one ? `${formatMonthLong(missing[0]!).split(" ")[0]} är bokförd` : "de månaderna är bokförda"}.`,
+      );
+    }
   }
 
   // Σ monthly movements per account vs #RES 0.
@@ -255,7 +289,7 @@ export function buildChecks({ sie, decoded, ledger }: BuildChecksInput): SieChec
   }
 
   const missingAccounts = [...new Set(ledger.rows.map((r) => r.account))].filter(
-    (a) => sie.konto[a] === undefined,
+    (a) => sie.konto[a] === undefined && basAccountName(a) === null,
   );
   if (missingAccounts.length > 0) {
     warnings.push(
