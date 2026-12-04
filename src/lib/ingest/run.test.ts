@@ -436,6 +436,131 @@ describe("runTemplate – cases template on a Workbuster-style CSV", () => {
   });
 });
 
+describe("runTemplate – participants counted, never stored", () => {
+  // Invented references, projects and coaches in a Workbuster-like invoice sheet.
+  const REFS = ["900000101", "900000102", "900000103"];
+  const bytes = xlsxBytes([
+    {
+      name: "Fakturor",
+      rows: [
+        ["Genomförandereferens", "Projekt", "Period", "Belopp", "Ansvarig coach", "Avsändare"],
+        [
+          REFS[0]!,
+          "Exempelgatan 1 - ROM2 Nivå A",
+          "2026-03-01 - 2026-03-31",
+          1000,
+          "Coach Ett",
+          "Miljonbemanning AB\n5569599318",
+        ],
+        [
+          REFS[1]!,
+          "KVL Norrby Nivå B",
+          "2026-03-01 - 2026-03-31",
+          "tusen",
+          "Coach Två",
+          "Miljonbemanning AB\n5569599318",
+        ],
+        [
+          REFS[2]!,
+          "KVL Norrby Nivå B",
+          "2026-03-01 - 2026-03-31",
+          500,
+          null,
+          "Miljonbemanning AB\n5569599318",
+        ],
+        [
+          REFS[2]!,
+          "KVL Norrby Nivå B",
+          "2026-03-10 - 2026-03-10",
+          -500,
+          null,
+          "Miljonbemanning AB\n5569599318",
+        ],
+      ],
+    },
+  ]);
+  const template = ImportTemplateSchema.parse({
+    datasetKey: "wb_ordrar",
+    name: "Fakturor",
+    headerSignature: [
+      "genomförandereferens",
+      "projekt",
+      "period",
+      "belopp",
+      "ansvarig coach",
+      "avsändare",
+    ],
+    config: {
+      kind: "table",
+      steps: [
+        { op: "drop", column: "ansvarig coach" },
+        {
+          op: "split",
+          column: "period",
+          mode: "delimiter",
+          delimiter: " - ",
+          into: ["start", "slut"],
+        },
+        {
+          op: "classify",
+          column: "projekt",
+          into: "verksamhet",
+          rules: [
+            { operator: "contains", value: "rom2", label: "ROM2" },
+            { operator: "starts_with", value: "kvl", label: "KVL" },
+          ],
+        },
+      ],
+      columns: [
+        { column: "ansvarig coach", type: "text", usage: "ignore", personal: true, keep: false },
+        { column: "genomförandereferens", type: "text", usage: "case_key" },
+        { column: "projekt", type: "text", usage: "ignore" },
+        { column: "verksamhet", type: "text", usage: "dimension", dimensionKey: "verksamhet" },
+        { column: "start", type: "date", usage: "period" },
+        { column: "slut", type: "date", usage: "ignore" },
+        { column: "belopp", type: "amount", usage: "measure", metricKey: "af_intakt" },
+        { column: "avsändare", type: "text", usage: "company" },
+      ],
+      counters: [
+        {
+          kind: "count_distinct",
+          metricKey: "fakturerade_deltagare",
+          column: "genomförandereferens",
+          positiveOf: "af_intakt",
+        },
+      ],
+      period: { kind: "column", column: "start" },
+      company: { kind: "column", column: "avsändare", mapping: {} },
+    },
+  });
+
+  it("counts the participants per group with no reference anywhere in the result", async () => {
+    const result = await runTemplate(
+      readWorkbook(bytes, "fakturor.xlsx"),
+      template,
+      {},
+      {
+        aliases: {},
+        fileSha256: "0".repeat(64),
+        fileSize: bytes.length,
+      },
+    );
+    expect(
+      result.facts
+        .filter((f) => f.metricKey === "fakturerade_deltagare")
+        .map((f) => [f.company, f.month, f.dims.verksamhet, f.value]),
+    ).toEqual([
+      ["MBAB", "2026-03", "KVL", 0],
+      ["MBAB", "2026-03", "ROM2", 1],
+    ]);
+    // The unparseable amount is reported (its cell, not the reference).
+    expect(result.report.issues.map((i) => i.value)).toEqual(["tusen"]);
+    const text = JSON.stringify(result);
+    for (const ref of REFS) expect(text).not.toContain(ref);
+    expect(text).not.toContain("Coach");
+  });
+});
+
 describe("runTemplate – other inputs", () => {
   it("reads an HTML '.xls' export end-to-end", async () => {
     const html = `<html><body><table>
