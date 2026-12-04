@@ -73,6 +73,13 @@ deploying the code that uses them:
    reports keep their snapshot. A month covered only by a file without consultant rows now
    reads "ingen data" for konsulter and pass instead of 0.
 
+After deploying the code: the standard report ("Skapa standardrapport", `defaultReportSpec`)
+now shows only what the four monthly files feed (AF-ersättning, also per verksamhet,
+fakturerade deltagare and TB1 instead of aktiva deltagare, deltagare per verksamhet, andel
+till arbete/studier and konsulter). A Styrelserapport created before the deploy is a saved
+template and keeps its old slides: change those four slides in Rapporter, or delete the
+template and create the standard report again.
+
 All tables in `public` have RLS enabled. Helper `private.is_app_user()` (SECURITY DEFINER,
 STABLE, `search_path = ''`) returns true when `auth.uid()` is in `public.app_users`.
 Policies: `to authenticated using ((select private.is_app_user()))` for select/insert/update.

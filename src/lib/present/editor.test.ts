@@ -270,7 +270,7 @@ describe("spec editing", () => {
 
   it("creates a KPI slide with schema defaults", () => {
     expect(createSlide("n1")).toEqual(
-      slide({ id: "n1", metricKey: "aktiva_deltagare", compare: "prev_period" }),
+      slide({ id: "n1", metricKey: "resultat", compare: "prev_period" }),
     );
   });
 

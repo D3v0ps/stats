@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CATALOG_METRICS } from "@/lib/contracts/catalog";
 import { COMPANY_FILTER_LABELS } from "@/lib/contracts/domain";
 import { DashboardSpecSchema } from "@/lib/contracts/dashboard";
-import { BUILTIN_TEMPLATES } from "@/lib/import-ui/builtin-templates";
 import { KEY_METRICS, resolveWidget } from "@/lib/metrics";
-import { parseFormula, referencedKeys } from "@/lib/metrics/formula";
 import {
   BUDGET_ONLY_WIDGET_IDS,
   DEFAULT_DASHBOARD,
@@ -19,6 +17,7 @@ import {
 } from "./load-dashboard";
 import { definitionMap } from "./metrics-meta";
 import { ANCHOR, DEFINITIONS, DIMENSIONS, FILTERS, T, buildSource } from "./test-data";
+import { producible, producibleBreakdown } from "./test-producible";
 
 const ctx = (source = buildSource()) => ({
   source,
@@ -74,44 +73,11 @@ describe("default dashboard spec", () => {
   });
 
   it("shows only metrics the monthly pack produces: SIE, the built-in templates, formulas", () => {
-    const byKey = new Map(CATALOG_METRICS.map((m) => [m.key, m]));
-    const fed = new Map<string, Set<string>>();
-    for (const t of BUILTIN_TEMPLATES) {
-      if (t.config.kind !== "table") continue;
-      const dims = new Set(
-        t.config.columns.flatMap((c) => (c.dimensionKey ? [c.dimensionKey] : [])),
-      );
-      const metrics = [
-        ...t.config.columns.flatMap((c) =>
-          c.usage === "measure" && c.metricKey ? [c.metricKey] : [],
-        ),
-        ...t.config.counters.map((c) => c.metricKey),
-      ];
-      for (const key of metrics) fed.set(key, new Set([...(fed.get(key) ?? []), ...dims]));
-    }
-    const producible = (key: string, seen: string[] = []): boolean => {
-      const m = byKey.get(key);
-      if (!m || seen.includes(key)) return false;
-      if (m.kind === "ledger") return true;
-      if (m.kind === "formula") {
-        const operands = referencedKeys(parseFormula(m.formula ?? ""));
-        return operands.length > 0 && operands.every((k) => producible(k, [...seen, key]));
-      }
-      if (m.kind === "distinct") {
-        return Boolean(
-          m.distinctDimension && fed.get(m.baseMetricKey ?? "")?.has(m.distinctDimension),
-        );
-      }
-      return fed.has(key);
-    };
     const shown = [...DEFAULT_DASHBOARD.widgets.map((w) => w.metricKey), ...KEY_METRICS];
     expect(shown.filter((k) => !producible(k))).toEqual([]);
     // Breakdowns are dimensions those files carry.
     for (const w of DEFAULT_DASHBOARD.widgets) {
-      if (!w.groupBy) continue;
-      const m = byKey.get(w.metricKey)!;
-      if (m.kind === "ledger") expect(w.groupBy).toBe("kostnadsstalle");
-      else expect(fed.get(w.metricKey)?.has(w.groupBy), w.id).toBe(true);
+      if (w.groupBy) expect(producibleBreakdown(w.metricKey, w.groupBy), w.id).toBe(true);
     }
   });
 

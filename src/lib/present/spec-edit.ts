@@ -5,7 +5,7 @@ import { SlideSpecSchema, type SlideSpec } from "@/lib/contracts/slides";
 import { filterableDimensions } from "./editor-options";
 import type { ReportDimension } from "./context";
 
-export const DEFAULT_NEW_METRIC = "aktiva_deltagare";
+export const DEFAULT_NEW_METRIC = "resultat";
 
 /** A short slide id ("s-k3j9x0ab") that no slide in `slides` uses yet. */
 export function newSlideId(

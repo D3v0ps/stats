@@ -1,6 +1,7 @@
 // The standard board report: one message per slide, the numbers the board asks about
 // every month. Created from /rapporter ("Skapa standardrapport") and editable afterwards.
-// Never groups or filters by a personal dimension (konsult).
+// Only metrics the monthly file pack feeds (like the start dashboard), so the first month
+// has no empty slides. Never groups or filters by a personal dimension (konsult).
 import type { z } from "zod";
 import {
   ReportTemplateSpecSchema,
@@ -42,32 +43,32 @@ const DEFAULT_SLIDES: SlideInput[] = [
     notes: "Intäkter per månad. Den streckade linjen är samma månader i fjol.",
   },
   {
-    id: "aktiva-deltagare",
+    id: "af-intakt",
     viz: "kpi",
-    metricKey: "aktiva_deltagare",
+    metricKey: "af_intakt",
     grain: "month",
     company: "ALL",
     compare: "prev_period",
-    notes: "Aktiva deltagare i AF-programmen vid månadens slut.",
+    notes: "Ersättning från Arbetsförmedlingen enligt Workbusters fakturor för månaden.",
   },
   {
-    id: "deltagare-per-verksamhet",
+    id: "af-intakt-per-verksamhet",
     viz: "bar",
-    metricKey: "aktiva_deltagare",
+    metricKey: "af_intakt",
     grain: "month",
     company: "ALL",
     groupBy: "verksamhet",
     compare: "prev_period",
-    notes: "Aktiva deltagare per verksamhet jämfört med föregående månad.",
+    notes: "AF-ersättning per verksamhet jämfört med föregående månad.",
   },
   {
-    id: "andel-arbete-studier",
+    id: "fakturerade-deltagare",
     viz: "kpi",
-    metricKey: "resultatandel",
-    grain: "ytd",
+    metricKey: "fakturerade_deltagare",
+    grain: "month",
     company: "ALL",
-    compare: "prev_year",
-    notes: "Andel av de avslutade deltagarna som gått till arbete eller studier hittills i år.",
+    compare: "prev_period",
+    notes: "Unika deltagare som fakturerats Arbetsförmedlingen för månaden.",
   },
   {
     id: "fakturerade-timmar",
@@ -90,13 +91,14 @@ const DEFAULT_SLIDES: SlideInput[] = [
     notes: "De största kunderna räknat i fakturerade timmar.",
   },
   {
-    id: "konsulter-i-arbete",
+    id: "tb1",
     viz: "kpi",
-    metricKey: "konsulter",
+    metricKey: "tb1",
     grain: "month",
     company: "ALL",
     compare: "prev_period",
-    notes: "Unika konsulter med timmar under månaden.",
+    notes:
+      "Täckningsbidrag i bemanningen: fakturerat minus konsultkostnad enligt månadsavstämningen.",
   },
 ];
 
