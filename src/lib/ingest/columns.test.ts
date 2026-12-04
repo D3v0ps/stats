@@ -216,6 +216,50 @@ describe("suggestMappings", () => {
     expect(x[1]!.dimensionKey).toBe("verksamhet");
   });
 
+  it("prefers a period-named date and never takes a start, end or due date", () => {
+    const dates = ["2026-01-05", "2026-02-05"];
+    const x = suggestMappings(
+      table(
+        ["startdatum", "fakturadatum", "förfallodatum", "timmar"],
+        dates.map((d) => [d, d, d, 8]),
+      ),
+      { datasetKey: "ip_timmar" },
+    );
+    expect(x.map((c) => c.usage)).toEqual(["ignore", "period", "ignore", "measure"]);
+    const y = suggestMappings(
+      table(
+        ["startdatum", "timmar"],
+        dates.map((d) => [d, 8]),
+      ),
+      { datasetKey: "ip_timmar" },
+    );
+    expect(y[0]).toMatchObject({ usage: "ignore" });
+  });
+
+  it("gives a metric to one column only and never by the unit alone", () => {
+    const x = suggestMappings(
+      table(
+        ["timmar", "antal timmar", "frånvarotimmar"],
+        [
+          [8, 8, 2],
+          [7, 7, 1],
+        ],
+      ),
+      { datasetKey: "ip_timmar" },
+    );
+    expect(x.map((c) => [c.usage, c.metricKey])).toEqual([
+      ["measure", "timmar"],
+      ["ignore", undefined],
+      ["ignore", undefined],
+    ]);
+    // Absence hours alone are still not billed hours.
+    expect(
+      suggestMappings(table(["frånvarotimmar"], [[2]]), { datasetKey: "ip_timmar" })[0],
+    ).toMatchObject({ usage: "ignore" });
+    // Without a dataset every number stays a measure to choose a metric for.
+    expect(suggestMappings(table(["antal timmar"], [[8]]))[0]).toMatchObject({ usage: "measure" });
+  });
+
   it("does not pick a measure metric across datasets", () => {
     const x = suggestMappings(table(["belopp"], [[100]]), { datasetKey: "ip_fakturering" });
     expect(x[0]!.metricKey).toBeUndefined();
