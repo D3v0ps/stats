@@ -196,18 +196,36 @@ export interface ReviewRow extends ComparisonInputRow {
   direction: "up" | "down" | "flat" | null;
 }
 
+/** A ledger change smaller than this is never a deviation, whatever its percentage. */
+export const LEDGER_MIN_DEVIATION_KR = 100_000;
+
+/**
+ * The database flags every change above the threshold percentage. Ledger groups swing
+ * around zero (resultat, finansiella poster), so on a correct file most of their months
+ * changed by a large percentage: for them a deviation also needs LEDGER_MIN_DEVIATION_KR,
+ * and a change against a month of the opposite sign (where a percentage says nothing) is
+ * never one.
+ */
+function deviates(r: ComparisonInputRow, ledger: boolean): boolean {
+  if (!r.flagged || !ledger) return r.flagged;
+  if (r.previous === null) return false;
+  if ((r.previous < 0 && r.staged > 0) || (r.previous > 0 && r.staged < 0)) return false;
+  return Math.abs(r.staged - r.previous) >= LEDGER_MIN_DEVIATION_KR;
+}
+
 /**
  * Comparison rows in catalog metric order, then company, then month.
  *
  * The database compares every metric of the dataset. With `produced` (the
  * metrics this file has values for) a metric the file does not provide is left
  * out, unless publishing would replace a published value of it ("0" would
- * otherwise read as "the file says zero").
+ * otherwise read as "the file says zero"). `ledger` applies the ledger rule for
+ * deviations (see deviates).
  */
 export function buildReviewRows(
   rows: readonly ComparisonInputRow[],
   metrics: readonly ReviewMetricInfo[],
-  opts: { produced?: readonly string[] } = {},
+  opts: { produced?: readonly string[]; ledger?: boolean } = {},
 ): ReviewRow[] {
   const index = new Map(metrics.map((m, i) => [m.key, i]));
   const companyOrder: CompanyCode[] = ["MBAB", "MBR"];
@@ -229,6 +247,7 @@ export function buildReviewRows(
       const m = metrics.find((x) => x.key === r.metricKey);
       return {
         ...r,
+        flagged: deviates(r, opts.ledger ?? false),
         key: `${r.metricKey}|${r.company}|${r.month}`,
         metricName: m?.name ?? r.metricKey,
         unit: m?.unit ?? "st",

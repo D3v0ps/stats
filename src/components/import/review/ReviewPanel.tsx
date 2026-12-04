@@ -15,6 +15,7 @@ import { progressPercent } from "@/lib/import-ui/chunking";
 import { excludeMonths, formatMonthSpan, openMonths, resultMonths } from "@/lib/import-ui/months";
 import type { QueueItem } from "@/lib/import-ui/queue";
 import {
+  LEDGER_MIN_DEVIATION_KR,
   buildReviewRows,
   factDimensions,
   publishSummaryText,
@@ -352,7 +353,7 @@ export function ReviewPanel({
                   ...(templateConfig ? templateMetricKeys(templateConfig) : []),
                 ],
               }
-            : {},
+            : { ledger: result.ledger !== undefined },
         )
       : [];
   const shown = effective ?? result;
@@ -440,7 +441,11 @@ export function ReviewPanel({
           <p className="text-sm text-muted-foreground">Jämför med publicerade siffror…</p>
         ) : null}
         {phase.kind === "ready" || phase.kind === "publishing" ? (
-          <ComparisonTable rows={reviewRows} thresholdPct={phase.comparison.thresholdPct} />
+          <ComparisonTable
+            rows={reviewRows}
+            thresholdPct={phase.comparison.thresholdPct}
+            minChangeKr={result.ledger ? LEDGER_MIN_DEVIATION_KR : undefined}
+          />
         ) : null}
         {phase.kind === "ready" && phase.error ? (
           <p role="alert" className="text-sm">

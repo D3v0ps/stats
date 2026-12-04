@@ -266,6 +266,37 @@ describe("buildReviewRows", () => {
     const [r] = buildReviewRows([row("intakter", { current: 5, replacesCurrent: false })], metrics);
     expect(r?.replacing).toBe(false);
   });
+
+  it("flags a ledger change only from 100 000 kr and never against the opposite sign", () => {
+    const input = [
+      row("resultat", { month: "2026-01", staged: 30_000, previous: 10_000, deviationPct: 200 }),
+      row("resultat", { month: "2026-02", staged: 250_000, previous: 100_000, deviationPct: 150 }),
+      row("resultat", {
+        month: "2026-03",
+        staged: -400_000,
+        previous: 250_000,
+        deviationPct: -260,
+      }),
+      row("intakter", {
+        month: "2026-02",
+        staged: 4e6,
+        previous: 5e6,
+        deviationPct: -20,
+        flagged: false,
+      }),
+    ];
+    const flagged = (rows: ReturnType<typeof buildReviewRows>) =>
+      rows.filter((r) => r.flagged).map((r) => `${r.metricKey} ${r.month}`);
+    expect(flagged(buildReviewRows(input, metrics, { ledger: true }))).toEqual([
+      "resultat 2026-02",
+    ]);
+    // Other datasets keep the database's percentage rule.
+    expect(flagged(buildReviewRows(input, metrics))).toEqual([
+      "resultat 2026-01",
+      "resultat 2026-02",
+      "resultat 2026-03",
+    ]);
+  });
 });
 
 describe("parse report helpers", () => {
