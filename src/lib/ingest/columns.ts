@@ -159,8 +159,20 @@ const PERIOD_HEADERS: RegExp[] = [
 ];
 const NOT_PERIOD_HEADER = /första|start|slut|förfallo|född|birth/u;
 
-/** Absence words: such a column only feeds an absence metric. */
+/** Absence words: such a column only feeds an absence metric, and an absence metric only it. */
 const ABSENCE = /frånvaro|sjuk/u;
+
+/** "Frånvarotimmar" shares a word with "timmar", and "timmar" with "sjuktimmar": never a match. */
+function absenceFits(header: string, metric: { key: string; name: string }): boolean {
+  return ABSENCE.test(header) === ABSENCE.test(`${metric.name} ${metric.key}`);
+}
+
+/** Header and metric (name or key) share a word, or one word contains the other. */
+function sharedWords(header: string, metric: { key: string; name: string }): number {
+  const metricTokens = [...tokens(metric.name), ...tokens(metric.key)];
+  return tokens(header).filter((h) => metricTokens.some((t) => t.includes(h) || h.includes(t)))
+    .length;
+}
 
 function suggestDimension(header: string, datasetKey?: string): string | undefined {
   const dims = datasetKey
@@ -193,16 +205,10 @@ function suggestMetric(
     return { key: synonym.metricKey, score: SYNONYM_SCORE };
   }
   const units = UNIT_FOR_TYPE[type] ?? [];
-  const headerTokens = tokens(header);
   let best: { key: string; score: number } | undefined;
   for (const m of candidates) {
-    // "Frånvarotimmar" shares a word with "timmar" but is never billed time.
-    if (ABSENCE.test(header) && !ABSENCE.test(`${m.name} ${m.key}`)) continue;
-    const metricTokens = [...tokens(m.name), ...tokens(m.key)];
-    const overlap = headerTokens.filter((h) =>
-      metricTokens.some((t) => t.includes(h) || h.includes(t)),
-    ).length;
-    const score = overlap + (units.includes(m.unit) ? 0.5 : -1);
+    if (!absenceFits(header, m)) continue;
+    const score = sharedWords(header, m) + (units.includes(m.unit) ? 0.5 : -1);
     if (score > 0 && (!best || score > best.score)) best = { key: m.key, score };
   }
   if (best && best.score >= 1) return best;
@@ -211,6 +217,24 @@ function suggestMetric(
     return { key: money[0]!.key, score: GENERIC_AMOUNT_SCORE + (EXCL_VAT.test(header) ? 0.1 : 0) };
   }
   return undefined;
+}
+
+/**
+ * The dataset's metrics a header names in words: a synonym, a shared word, or a plain amount
+ * header for the only kr metric. The column's type plays no part, so a metric picked through
+ * this never rests on the unit alone.
+ */
+export function metricsNamedBy(header: string, datasetKey: string): string[] {
+  const h = normalizeHeader(header);
+  if (VAT_HEADER.test(h) && !EXCL_VAT.test(h)) return [];
+  const candidates = CATALOG_METRICS.filter((m) => m.datasetKey === datasetKey && m.kind === "sum");
+  const out = new Set<string>();
+  const synonym = METRIC_SYNONYMS[datasetKey]?.find((s) => s.re.test(h));
+  if (synonym) out.add(synonym.metricKey);
+  for (const m of candidates) if (absenceFits(h, m) && sharedWords(h, m) > 0) out.add(m.key);
+  const money = candidates.filter((m) => m.unit === "kr");
+  if (money.length === 1 && GENERIC_AMOUNT_HEADER.test(h)) out.add(money[0]!.key);
+  return [...out];
 }
 
 function periodRank(header: string): number {

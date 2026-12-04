@@ -84,7 +84,7 @@ interface JobBase {
 export type JobOutcome =
   | (JobBase & { kind: "known"; template: TemplateRef; requires: ChoiceRequirements })
   | (JobBase & { kind: "drift"; template: TemplateRef; diff: SignatureDiff })
-  | (JobBase & { kind: "new" });
+  | (JobBase & { kind: "new"; note?: string });
 
 export type QueueAction =
   | { type: "add"; items: QueueItem[] }
@@ -215,7 +215,7 @@ export function queueReducer(state: QueueItem[], action: QueueAction): QueueItem
         }
         if (job.kind === "drift")
           return { ...base, template: job.template, drift: job.diff, status: "drift" };
-        return { ...base, status: "new" };
+        return { ...base, status: "new", ...(job.note ? { message: job.note } : {}) };
       });
       return [...state.slice(0, index), ...items, ...state.slice(index + 1)];
     }

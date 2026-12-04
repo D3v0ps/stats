@@ -22,6 +22,7 @@ import {
 } from "@/lib/import-ui/queue";
 import {
   planJobs,
+  resemblesNote,
   runsWithSavedTemplate,
   templateHeaderRows,
   templateHints,
@@ -200,7 +201,13 @@ export function useImportQueue(
             asOfDate: summary.asOfSuggestion,
           },
         };
-        if (job.kind === "new") return { ...base, kind: "new" };
+        if (job.kind === "new") {
+          return {
+            ...base,
+            kind: "new",
+            ...(job.resembles ? { note: resemblesNote(job.resembles) } : {}),
+          };
+        }
         const t = stored.find((x) => x.id === job.template.id)!;
         if (job.kind === "drift")
           return { ...base, kind: "drift", template: templateRef(t), diff: job.diff };

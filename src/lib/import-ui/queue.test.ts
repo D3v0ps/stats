@@ -286,6 +286,17 @@ describe("queueReducer", () => {
     expect(statusLabel(s[1]!)).toBe("Ny rapporttyp – mappa");
   });
 
+  it("shows why a sheet that resembles a template is a new report type", () => {
+    const s = queueReducer(reading(), {
+      type: "recognized",
+      id: "a",
+      jobs: [
+        { kind: "new", sheetName: "Blad1", signature: ["x"], suggestions: SUG, note: "Liknar…" },
+      ],
+    });
+    expect(s[0]).toMatchObject({ status: "new", message: "Liknar…" });
+  });
+
   it("names the template on cards that read the same sheet", () => {
     const invoicing: TemplateRef = {
       ...TPL,

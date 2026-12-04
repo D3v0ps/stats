@@ -9,6 +9,7 @@ import {
   sheetNamesCompany,
   templateHeaderRows,
   templateHints,
+  resemblesNote,
   toRecognitionTemplate,
   type RecognitionTemplate,
 } from "./recognition";
@@ -49,6 +50,59 @@ describe("planJobs", () => {
       templates: [t("a", SIG), t("b", ["x", "y"])],
     });
     expect(jobs).toEqual([{ kind: "known", sheetName: "Blad1", template: t("a", SIG), score: 1 }]);
+  });
+
+  describe("a sheet that lost every column the template reads numbers from", () => {
+    // A sick-leave template and an hours export with the same labels (synthetic headers).
+    const sick = t("sick", ["konsult_id", "kund", "frånvaroorsak", "datum", "frånvarotimmar"], {
+      datasetKey: "ip_franvaro",
+      measureColumns: ["frånvarotimmar"],
+    });
+    const plan = (signature: string[]) =>
+      planJobs({
+        defaultSheet: "ReportData",
+        sheetForHint: {},
+        signatures: { ReportData: signature },
+        templates: [sick],
+      });
+
+    it("is a new report type that names the template it resembles, not a changed file", () => {
+      const hours = ["konsult_id", "kund", "frånvaroorsak", "datum", "timmar"];
+      expect(plan(hours)).toEqual([{ kind: "new", sheetName: "ReportData", resembles: sick }]);
+      expect(resemblesNote(sick)).toBe(
+        "Liknar mallen ”Mall sick” men saknar dess siffror. Mappa filen som en ny rapporttyp.",
+      );
+    });
+
+    it("is still changed when a measure column is renamed or another one is left", () => {
+      const renamed = ["konsult_id", "kund", "frånvaroorsak", "datum", "frånvarotimmar totalt"];
+      expect(plan(renamed)[0]?.kind).toBe("drift");
+      const fewer = ["konsult_id", "kund", "datum", "frånvarotimmar"];
+      expect(plan(fewer)[0]?.kind).toBe("drift");
+    });
+
+    it("finds the measure columns through the template's steps", () => {
+      const r = toRecognitionTemplate({
+        id: "x",
+        name: "n",
+        datasetKey: "ip_timmar",
+        version: 1,
+        headerSignature: ["kund", "tid", "övertid", "status"],
+        config: {
+          kind: "table",
+          steps: [
+            { op: "rename", column: "tid", to: "timmar" },
+            { op: "clean", column: "timmar", as: "hours" },
+          ],
+          columns: [
+            { column: "kund", usage: "dimension" },
+            { column: "timmar", usage: "measure" },
+            { column: "övertid", usage: "ignore" },
+          ],
+        },
+      });
+      expect(r.measureColumns).toEqual(["tid"]);
+    });
   });
 
   describe("templates for several datasets on one sheet", () => {

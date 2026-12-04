@@ -9,6 +9,7 @@ import type {
   Step,
   TableTemplateConfig,
 } from "@/lib/contracts";
+import { metricsNamedBy } from "@/lib/ingest/columns";
 import type { FieldMapping, MappingState } from "./mapping";
 import { simulateColumns } from "./mapping";
 
@@ -137,7 +138,10 @@ export function migrateConfig<C extends TableTemplateConfig | CasesTemplateConfi
 
 /**
  * New columns of the file get the first-guess mapping; new personal columns
- * start removed, like in a fresh mapping.
+ * start removed, like in a fresh mapping. A new number column gets a metric only
+ * when its header names that metric and no other column feeds it yet; otherwise
+ * it stays a measure without a metric, which the mapping asks the user to choose
+ * (an hours column of another report must not quietly become the template's metric).
  */
 export function fillNewColumns(
   state: MappingState,
@@ -145,15 +149,28 @@ export function fillNewColumns(
   newColumns: readonly string[],
 ): MappingState {
   const fields: Record<string, FieldMapping> = { ...state.fields };
+  const fed = new Set(
+    Object.values(fields).flatMap((f) =>
+      f.usage === "measure" && f.metricKey ? [f.metricKey] : [],
+    ),
+  );
   const sources = state.sources.map((s) => {
     if (!newColumns.includes(s.name)) return s;
     const sug = suggestions.find((m) => m.column === s.name);
     if (!sug) return s;
     if (!(s.rename in fields)) {
+      const metricKey =
+        sug.metricKey !== undefined &&
+        state.datasetKey !== null &&
+        !fed.has(sug.metricKey) &&
+        metricsNamedBy(s.header, state.datasetKey).includes(sug.metricKey)
+          ? sug.metricKey
+          : undefined;
+      if (metricKey) fed.add(metricKey);
       fields[s.rename] = {
         type: sug.type,
         usage: sug.usage,
-        ...(sug.metricKey ? { metricKey: sug.metricKey } : {}),
+        ...(metricKey ? { metricKey } : {}),
         ...(sug.dimensionKey ? { dimensionKey: sug.dimensionKey } : {}),
       };
     }

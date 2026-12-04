@@ -12,7 +12,7 @@
 // the file itself names; a file that clearly names one company is never run with
 // a template fixed to the other, unless the template's own sheet is named after
 // its company (a budget workbook with one sheet per company).
-import type { CompanyCode, CompanySource, SignatureDiff } from "@/lib/contracts";
+import type { CompanyCode, CompanySource, SignatureDiff, Step } from "@/lib/contracts";
 import { normalizeHeader } from "@/lib/core/normalize";
 import { isYearSheetName } from "@/lib/ingest/header-detect";
 import {
@@ -21,7 +21,9 @@ import {
   suggestCompany,
   type CompanySuggestion,
 } from "@/lib/ingest/recognize";
+import { proposeRenames } from "./drift";
 import type { QueueItem } from "./queue";
+import { stepInputs, stepOutputs } from "./steps";
 
 export interface RecognitionTemplate {
   id: string;
@@ -36,6 +38,8 @@ export interface RecognitionTemplate {
   headerRow?: number;
   /** The company every row is booked to, when the template fixes one. */
   company?: CompanyCode;
+  /** Columns of the signature that feed the template's measures (followed through its steps). */
+  measureColumns?: string[];
 }
 
 /**
@@ -58,7 +62,12 @@ export type Job =
       diff: SignatureDiff;
       signature?: string[];
     }
-  | { kind: "new"; sheetName: string };
+  | {
+      kind: "new";
+      sheetName: string;
+      /** A template the sheet looks like, although every column it reads numbers from is gone. */
+      resembles?: RecognitionTemplate;
+    };
 
 /** A saved template as the repo returns it (StoredTemplate fits). */
 export interface TemplateLike {
@@ -69,12 +78,29 @@ export interface TemplateLike {
   headerSignature: string[];
   sheetHint?: string;
   updatedAt?: string;
-  config: { kind: "table" | "cases" | "sie"; headerRow?: number; company?: CompanySource };
+  config: {
+    kind: "table" | "cases" | "sie";
+    headerRow?: number;
+    company?: CompanySource;
+    steps?: readonly Step[];
+    columns?: readonly { column: string; usage: string }[];
+  };
+}
+
+/** The signature's columns that feed a table template's measures, followed back through steps. */
+function measureSources(t: TemplateLike): string[] {
+  if (t.config.kind !== "table" || !t.config.columns) return [];
+  const fed = new Set(t.config.columns.filter((c) => c.usage === "measure").map((c) => c.column));
+  for (const step of [...(t.config.steps ?? [])].reverse()) {
+    if (stepOutputs(step).some((c) => fed.has(c))) for (const c of stepInputs(step)) fed.add(c);
+  }
+  return t.headerSignature.filter((c) => fed.has(c));
 }
 
 export function toRecognitionTemplate(t: TemplateLike): RecognitionTemplate {
   const headerRow = t.config.kind === "sie" ? undefined : t.config.headerRow;
   const company = t.config.company?.kind === "fixed" ? t.config.company.company : undefined;
+  const measureColumns = measureSources(t);
   return {
     id: t.id,
     name: t.name,
@@ -86,7 +112,13 @@ export function toRecognitionTemplate(t: TemplateLike): RecognitionTemplate {
     ...(t.updatedAt ? { updatedAt: t.updatedAt } : {}),
     ...(headerRow !== undefined ? { headerRow } : {}),
     ...(company ? { company } : {}),
+    ...(measureColumns.length > 0 ? { measureColumns } : {}),
   };
+}
+
+/** The queue card's note for a sheet that resembles a template whose numbers are gone. */
+export function resemblesNote(template: Pick<RecognitionTemplate, "name">): string {
+  return `Liknar mallen ”${template.name}” men saknar dess siffror. Mappa filen som en ny rapporttyp.`;
 }
 
 /**
@@ -235,9 +267,20 @@ export function planJobs(input: RecognitionInput): Job[] {
       return matchTemplates(s.signature, [t]).map((m) => ({ m, t, s }));
     });
     const isOwn = (t: RecognitionTemplate) => ownSheet(t, input) === sheet;
+    // Without any column the template reads numbers from (under its name or a renamed one the
+    // update would offer), the sheet is another report that shares its labels (an hours export
+    // next to a sick-leave export): updating the template would book the new numbers as the
+    // old metric.
+    const lostMeasures = (x: (typeof matches)[number]) => {
+      const columns = x.t.measureColumns ?? [];
+      const renamed = new Set(proposeRenames(x.m.diff).map((r) => r.from));
+      return (
+        columns.length > 0 && columns.every((c) => x.m.diff.removed.includes(c) && !renamed.has(c))
+      );
+    };
     // A sheet's own template is shown as changed however much the sheet changed.
     const resembles = (x: (typeof matches)[number]) =>
-      x.m.diff.compatible || x.m.score >= DRIFT_MIN_SCORE || isOwn(x.t);
+      !lostMeasures(x) && (x.m.diff.compatible || x.m.score >= DRIFT_MIN_SCORE || isOwn(x.t));
     // The two companies' exports share headers, so a file that clearly names one company
     // must not be booked with the other's template, however well it matches. A sheet's own
     // template stays when the sheet is named after the template's company.
@@ -266,7 +309,10 @@ export function planJobs(input: RecognitionInput): Job[] {
     const firsts = [...perDataset.values()];
     const at = (x: (typeof ranked)[number]) => (x.s.atRow ? { signature: x.s.signature } : {});
     const known = firsts.filter((x) => x.m.diff.compatible);
-    const top = firsts[0];
+    const top = firsts.find((x) => !lostMeasures(x));
+    const lookalike = firsts.find(
+      (x) => lostMeasures(x) && (x.m.score >= DRIFT_MIN_SCORE || isOwn(x.t)),
+    );
     if (known.length > 0) {
       for (const x of known) {
         jobs.push({ kind: "known", sheetName: sheet, template: x.t, score: x.m.score, ...at(x) });
@@ -287,6 +333,8 @@ export function planJobs(input: RecognitionInput): Job[] {
           ...at(x),
         });
       }
+    } else if (lookalike) {
+      jobs.push({ kind: "new", sheetName: sheet, resembles: lookalike.t });
     } else if (matches.some((x) => ruledOut(x) && resembles(x))) {
       // Only the other company's template fits: the user maps one for this company.
       jobs.push({ kind: "new", sheetName: sheet });

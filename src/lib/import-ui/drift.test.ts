@@ -213,6 +213,57 @@ describe("fillNewColumns", () => {
     expect(next.fields.ort).toEqual({ type: "text", usage: "dimension" });
     expect(next.sources.find((s) => s.name === "kund")?.keep).toBe(true);
   });
+
+  it("gives a new number column a metric only when its header names one that is free", () => {
+    const col = (name: string, header: string) => ({
+      name,
+      header,
+      samples: [],
+      inferredType: "hours" as const,
+      personal: false,
+      locked: false,
+    });
+    const base = initialMapping(
+      [col("frånvarotimmar", "Frånvarotimmar"), col("timmar", "Timmar"), col("sjuk", "Sjuk")],
+      [
+        {
+          column: "frånvarotimmar",
+          type: "hours",
+          usage: "measure",
+          metricKey: "sjuktimmar",
+          personal: false,
+          keep: true,
+        },
+      ],
+      { datasetKey: "ip_franvaro", templateName: "Sjuk", catalog: SEED_CATALOG },
+    );
+    const state = { ...base, fields: { frånvarotimmar: base.fields["frånvarotimmar"]! } };
+    const guess = (column: string, metricKey: string) => ({
+      column,
+      type: "hours" as const,
+      usage: "measure" as const,
+      metricKey,
+      personal: false,
+      keep: true,
+    });
+    // A guess the header does not back ("Timmar" is not sick time), and a metric another
+    // column already feeds, are left for the user: a measure without a metric blocks saving.
+    const next = fillNewColumns(
+      state,
+      [guess("timmar", "sjuktimmar"), guess("sjuk", "sjuktimmar")],
+      ["timmar", "sjuk"],
+    );
+    expect(next.fields.timmar).toEqual({ type: "hours", usage: "measure" });
+    expect(next.fields.sjuk).toEqual({ type: "hours", usage: "measure" });
+    // Without the old column, a header that names the metric gets it.
+    const freed = fillNewColumns(
+      { ...state, fields: {} },
+      [guess("sjuk", "sjuktimmar"), guess("timmar", "sjuktimmar")],
+      ["sjuk", "timmar"],
+    );
+    expect(freed.fields.sjuk).toEqual({ type: "hours", usage: "measure", metricKey: "sjuktimmar" });
+    expect(freed.fields.timmar).toEqual({ type: "hours", usage: "measure" });
+  });
 });
 
 describe("driftChanges", () => {

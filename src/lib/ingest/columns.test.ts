@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inferColumnType, isLockedRemoved, suggestMappings } from "./columns";
+import { inferColumnType, isLockedRemoved, metricsNamedBy, suggestMappings } from "./columns";
 import type { CellValue, WorkingTable } from "./working";
 
 function table(
@@ -304,6 +304,35 @@ describe("suggestMappings", () => {
       datasetKey: "ip_fakturering",
     });
     expect(y.map((c) => c.metricKey)).toEqual(["fakturerat_ip", "lonekostnad"]);
+  });
+
+  it("keeps billed hours and sick hours apart in both directions", () => {
+    const hours = table(
+      ["timmar", "frånvarotimmar"],
+      [
+        [7.5, 3.5],
+        [8, 4.25],
+      ],
+    );
+    expect(suggestMappings(hours, { datasetKey: "ip_franvaro" }).map((c) => c.metricKey)).toEqual([
+      undefined,
+      "sjuktimmar",
+    ]);
+    expect(suggestMappings(hours, { datasetKey: "ip_timmar" }).map((c) => c.metricKey)).toEqual([
+      "timmar",
+      undefined,
+    ]);
+  });
+});
+
+describe("metricsNamedBy", () => {
+  it("lists the metrics a header names in words, never by unit", () => {
+    expect(metricsNamedBy("Frånvarotimmar", "ip_franvaro")).toEqual(["sjuktimmar"]);
+    expect(metricsNamedBy("Timmar", "ip_franvaro")).toEqual([]);
+    expect(metricsNamedBy("Inkomst", "ip_fakturering")).toEqual(["fakturerat_ip"]);
+    expect(metricsNamedBy("Fakturerat belopp (exkl. moms)", "wb_ordrar")).toEqual(["af_intakt"]);
+    expect(metricsNamedBy("Fakturerat belopp (inkl. moms)", "wb_ordrar")).toEqual([]);
+    expect(metricsNamedBy("Antal", "ip_timmar")).toEqual([]);
   });
 });
 
