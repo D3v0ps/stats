@@ -158,7 +158,8 @@ const RE_ISO = new RegExp(String.raw`^(\d{4})-(\d{1,2})-(\d{1,2})${TIME_SUFFIX}$
 const RE_YMD_SLASH = new RegExp(String.raw`^(\d{4})[/.](\d{1,2})[/.](\d{1,2})${TIME_SUFFIX}$`);
 const RE_YYYYMMDD = /^(\d{4})(\d{2})(\d{2})$/;
 const RE_YYYYMM = /^(\d{4})(\d{2})$/;
-const RE_YEAR_MONTH = /^(\d{4})[-/. _](\d{1,2})$/;
+// Hand-typed months often space the separator ("2026 - 4").
+const RE_YEAR_MONTH = /^(\d{4}) ?[-/._ ] ?(\d{1,2})$/;
 const RE_DMY = new RegExp(
   String.raw`^(\d{1,2})[/.\-](\d{1,2})(?:[/.\-]|\s+|,\s*)(\d{4}|\d{2})(?:\s+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?)?$`,
 );
@@ -175,7 +176,7 @@ const RE_NAMED_DAY_AFTER = new RegExp(
  * Parse a date or a month.
  * Dates: "2026-09-30", "2026-09-30 13:00", "30/9 2026", "30/9/2026", "30/9-2026",
  * "30.9.2026", "30-09-2026", "30 sep 2026", "30 september 2026", "20260930".
- * Months: "2026-09", "202609", "2026 09", "09-2026", "sep 2026", "Sept. 2026".
+ * Months: "2026-09", "2026 - 9", "202609", "2026 09", "09-2026", "sep 2026", "Sept. 2026".
  * Numbers are Excel serials only with isExcelDate; otherwise 8/6-digit numbers
  * are read as YYYYMMDD/YYYYMM.
  */
