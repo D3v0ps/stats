@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { IngestResult, LedgerRow } from "@/lib/contracts";
+import { formatMonthLong, monthEndDate, monthRange } from "@/lib/core/month";
 import { ingestSie } from "@/lib/sie";
 import { SIE_FIXTURES } from "./manifest";
 
@@ -22,6 +23,10 @@ interface SieTruth {
   file: string;
   company: "MBAB" | "MBR" | null;
   orgNr: string;
+  gen: { date: string };
+  /** The day the balances run to (#OMFATTN), if the file says. */
+  omfattn: string | null;
+  fiscalYears: Record<string, { start: string; end: string }>;
   years: Record<string, TruthYear>;
 }
 
@@ -109,6 +114,37 @@ describe("SIE fixtures through ingestSie equal the truth", () => {
       }
     });
 
+    it("names the months the export stopped short of and the closing entries it leaves out", async () => {
+      const warnings = (await ingest()).ledger?.checks.warnings ?? [];
+      // Months of the current year that had ended when the file was made, after #OMFATTN.
+      const current = truth.fiscalYears["0"];
+      const missing =
+        truth.omfattn === null || !current
+          ? []
+          : monthRange(current.start.slice(0, 7), current.end.slice(0, 7)).filter(
+              (m) => monthEndDate(m) > truth.omfattn! && monthEndDate(m) < truth.gen.date,
+            );
+      for (const month of missing) {
+        const name = formatMonthLong(month);
+        const capitalized = `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+        expect(warnings.some((w) => w.startsWith(`${capitalized} saknas i filen`))).toBe(true);
+      }
+      if (truth.company === null) return;
+      for (const [offset, year] of Object.entries(truth.years)) {
+        const closing = Object.keys(year.accountMonth)
+          .map(Number)
+          .filter((a) => a >= 8990 && a <= 8999);
+        if (closing.length === 0) continue;
+        const label = truth.fiscalYears[offset]!.start.slice(0, 4);
+        const note = warnings.filter((w) => w.includes("räknas inte i resultatet"));
+        expect(
+          note.some(
+            (w) => w.includes(` för ${label} `) && closing.every((a) => w.includes(`${a}`)),
+          ),
+        ).toBe(true);
+      }
+    });
+
     for (const [offset, year] of Object.entries(truth.years)) {
       if (truth.company === null) continue;
       const yearOffset = Number(offset);
@@ -137,5 +173,23 @@ describe("SIE fixtures through ingestSie equal the truth", () => {
         ).toEqual(truthNested(year.costCenterResultPerMonth));
       });
     }
+  });
+});
+
+describe("a Fortnox export with a closed previous year", () => {
+  const file = "mbab_2024_closed_prev_year.se";
+  const ingest = () => ingestSie(new Uint8Array(readFileSync(join(SIE_FIXTURES, file))), file);
+
+  it("keeps the closed year's result, leaves the project lines out and names no account as unknown", async () => {
+    const r = await ingest();
+    const warnings = r.ledger?.checks.warnings ?? [];
+    const previous = (r.ledger?.rows ?? []).filter(
+      (row) => row.yearOffset === -1 && row.dimNo === null && inResult(row.account),
+    );
+    expect(previous.reduce((sum, row) => sum + ore(row.amount), 0)).not.toBe(0);
+    expect(warnings.some((w) => w.includes("dimension 6 (Projekt)"))).toBe(true);
+    // 8980 has no #KONTO but a BAS name, so it is not reported as unknown.
+    expect(warnings.filter((w) => w.startsWith("Kontonamn saknas"))).toEqual([]);
+    expect((r.ledger?.rows ?? []).every((row) => row.dimNo === null || row.dimNo === 1)).toBe(true);
   });
 });

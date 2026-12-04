@@ -20,7 +20,7 @@
         "2026-12"
       ],
       "format": "xlsx",
-      "datasetKey": "budget",
+      "datasetKeys": ["budget"],
       "kind": "table",
       "description": "Budget 2026 i brett format, ett blad per bolag (MB AB, MB Restart), månader Jan–Dec plus Helår (formel), kostnader negativa, summarader med formler.",
       "companies": ["MBAB", "MBR"],
@@ -344,7 +344,7 @@
         "2026-09"
       ],
       "format": "xlsx",
-      "datasetKey": "fx_kundforsaljning",
+      "datasetKeys": ["fx_kundforsaljning"],
       "kind": "table",
       "description": "Fortnox kundfakturor 2026-01–2026-09 exkl./inkl. moms, kreditfakturor som negativa belopp, två kundposter för PostNord, Summa-rad sist.",
       "companies": ["MBAB"],
@@ -429,7 +429,7 @@
       "truth": "intelliplan_fakturering_MBAB_2026-09.json",
       "months": ["2026-09"],
       "format": "xlsx",
-      "datasetKey": "ip_fakturering",
+      "datasetKeys": ["ip_fakturering"],
       "kind": "table",
       "description": "Fakturaunderlag och löneunderlag per kund och konsult: grupperad rapport (kund bara på gruppens första rad), Summa-rader per kund, Totalt, belopp ibland som text '12 345,50 kr'.",
       "companies": ["MBAB"],
@@ -548,7 +548,7 @@
       "truth": "intelliplan_franvaro_MBAB_2026-09.json",
       "months": ["2026-09"],
       "format": "csv",
-      "datasetKey": "ip_franvaro",
+      "datasetKeys": ["ip_franvaro"],
       "kind": "table",
       "description": "Frånvaro september: semikolonseparerad, windows-1252, svenska decimaler, konsultnamn i citattecken.",
       "companies": ["MBAB"],
@@ -676,7 +676,7 @@
         "2026-09"
       ],
       "format": "xlsx",
-      "datasetKey": "ip_konsulter",
+      "datasetKeys": ["ip_konsulter"],
       "kind": "cases",
       "description": "Konsultlista med alla anställningar 2023–2026 (en rad per anställning, återanställningar med samma id, två dubblettrader).",
       "companies": ["MBAB"],
@@ -782,7 +782,7 @@
       "truth": "intelliplan_kundlista.json",
       "months": [],
       "format": "xls-html",
-      "datasetKey": null,
+      "datasetKeys": [],
       "kind": "reference",
       "description": "Kundlista som .xls men egentligen en HTML-tabell (vanligt exportformat), HTML-entiteter för åäö. Referensdata för kund-alias, inga fakta.",
       "companies": ["MBAB"],
@@ -796,11 +796,133 @@
       "counts": { "rows": 11, "customers": 9 }
     },
     {
+      "file": "intelliplan_sjuk_MBAB_202401-202403.xlsx",
+      "truth": "intelliplan_sjuk_MBAB_202401-202403.json",
+      "months": ["2024-01", "2024-02", "2024-03"],
+      "format": "xlsx",
+      "datasetKeys": ["ip_franvaro"],
+      "kind": "table",
+      "description": "Intelliplans sjukfrånvaro (ReportData) jan–mar 2024: id- och namnkolumner i par, datum som text, dubbla mellanslag i konsultnamn, semester och nolltimmarsrader som inte räknas.",
+      "companies": ["MBAB"],
+      "scenario": "utfall",
+      "choices": {},
+      "layout": [
+        {
+          "sheet": "ReportData",
+          "headerRow": 1,
+          "firstDataRow": 2,
+          "lastDataRow": 65,
+          "dataRows": 64,
+          "metaRows": [],
+          "emptyRows": [],
+          "sumRows": [],
+          "footerRows": [],
+          "merges": []
+        }
+      ],
+      "aliases": {},
+      "templates": [
+        {
+          "datasetKey": "ip_franvaro",
+          "name": "Intelliplan – sjukfrånvaro (ReportData)",
+          "headerSignature": [
+            "leveransansvarig_id",
+            "leveransansvarig",
+            "frånvaroorsak_id",
+            "frånvaroorsak",
+            "arbetsställe (kund)_id",
+            "arbetsställe (kund)",
+            "konsult_id",
+            "konsult",
+            "datum",
+            "frånvarotimmar"
+          ],
+          "version": 1,
+          "config": {
+            "kind": "table",
+            "steps": [
+              {
+                "op": "classify",
+                "column": "frånvaroorsak",
+                "into": "sjuktyp",
+                "rules": [
+                  { "operator": "starts_with", "value": "sjuk lo", "label": "Sjuk LO" },
+                  { "operator": "starts_with", "value": "sjuk uni", "label": "Sjuk UNI" },
+                  { "operator": "starts_with", "value": "sjuk", "label": "Sjuk övrigt" }
+                ],
+                "otherwise": "empty"
+              },
+              { "op": "filter", "column": "sjuktyp", "operator": "empty" },
+              { "op": "filter", "column": "frånvarotimmar", "operator": "equals", "value": "0" }
+            ],
+            "columns": [
+              { "column": "leveransansvarig_id", "type": "text", "usage": "ignore", "keep": false },
+              {
+                "column": "leveransansvarig",
+                "type": "text",
+                "usage": "ignore",
+                "personal": true,
+                "keep": false
+              },
+              { "column": "frånvaroorsak_id", "type": "text", "usage": "ignore" },
+              { "column": "frånvaroorsak", "type": "text", "usage": "ignore" },
+              {
+                "column": "sjuktyp",
+                "type": "text",
+                "usage": "dimension",
+                "dimensionKey": "franvarotyp"
+              },
+              { "column": "arbetsställe (kund)_id", "type": "text", "usage": "ignore" },
+              {
+                "column": "arbetsställe (kund)",
+                "type": "text",
+                "usage": "dimension",
+                "dimensionKey": "kund"
+              },
+              {
+                "column": "konsult_id",
+                "type": "text",
+                "usage": "dimension",
+                "dimensionKey": "konsult"
+              },
+              {
+                "column": "konsult",
+                "type": "text",
+                "usage": "ignore",
+                "personal": true,
+                "keep": false
+              },
+              { "column": "datum", "type": "date", "usage": "period" },
+              {
+                "column": "frånvarotimmar",
+                "type": "hours",
+                "usage": "measure",
+                "metricKey": "sjuktimmar"
+              }
+            ],
+            "counters": [{ "kind": "count_rows", "metricKey": "sjukpass" }],
+            "period": { "kind": "column", "column": "datum" },
+            "company": { "kind": "fixed", "company": "MBAB" },
+            "scenario": "utfall"
+          }
+        }
+      ],
+      "builtinTemplates": true,
+      "reconcileConfig": "intelliplan_sjuk.json",
+      "counts": {
+        "rows": 64,
+        "zeroHourRows": 3,
+        "notSickRows": 2,
+        "withoutDeliveryManager": 2,
+        "weekendRows": 11
+      }
+    },
+    {
       "file": "intelliplan_timmar_MBAB_2026-08.xlsx",
       "truth": "intelliplan_timmar_MBAB_2026-08.json",
       "months": ["2026-08"],
       "format": "xlsx",
-      "datasetKey": "ip_timmar",
+      "datasetKeys": ["ip_timmar"],
       "kind": "table",
       "description": "Intelliplan tidrapport 2026-08: titelblock med sammanfogad cell, rubrik på rad 4, pass per rad, blandade tal/text-timmar och datum, Totalt-rad och sidfot.",
       "companies": ["MBAB"],
@@ -930,7 +1052,7 @@
       "truth": "intelliplan_timmar_MBAB_2026-09.json",
       "months": ["2026-09"],
       "format": "xlsx",
-      "datasetKey": "ip_timmar",
+      "datasetKeys": ["ip_timmar"],
       "kind": "table",
       "description": "Intelliplan tidrapport 2026-09: titelblock med sammanfogad cell, rubrik på rad 4, pass per rad, blandade tal/text-timmar och datum, Totalt-rad och sidfot.",
       "companies": ["MBAB"],
@@ -1060,7 +1182,7 @@
       "truth": "intelliplan_timmar_MBAB_2026-09_andrad.json",
       "months": ["2026-09"],
       "format": "xlsx",
-      "datasetKey": "ip_timmar",
+      "datasetKeys": ["ip_timmar"],
       "kind": "table",
       "description": "Samma pass som 2026-09 men kolumnen Timmar heter Antal timmar och Avdelning har tillkommit (drift).",
       "companies": ["MBAB"],
@@ -1201,7 +1323,7 @@
       "truth": "intelliplan_timmar_MBAB_2026-09_utf16.json",
       "months": ["2026-09"],
       "format": "csv",
-      "datasetKey": "ip_timmar",
+      "datasetKeys": ["ip_timmar"],
       "kind": "table",
       "description": "Samma pass som 2026-09 som UTF-16LE-text med BOM, tabbseparerad, rubrik på rad 1, allt som text.",
       "companies": ["MBAB"],
@@ -1316,6 +1438,143 @@
       }
     },
     {
+      "file": "manadsavstamning_bemanning_2024.xlsx",
+      "truth": "manadsavstamning_bemanning_2024.json",
+      "months": ["2024-01", "2024-02", "2024-03", "2024-04"],
+      "format": "xlsx",
+      "datasetKeys": ["ip_timmar", "ip_fakturering"],
+      "kind": "table",
+      "description": "Bemannings månadsavstämning 2024: ett årsblad med fyra månadsblock under varandra (rubriken upprepad med andra ord, osignerade delsummor, år/månad som datum, som den 24:e och som text ”2024 - 4”, anteckningar i kolumner utan rubrik), plus bladet Nyförsäljning som inte ska importeras.",
+      "companies": ["MBAB"],
+      "scenario": "utfall",
+      "choices": {},
+      "layout": [
+        {
+          "sheet": "2024 ",
+          "headerRow": 1,
+          "firstDataRow": 2,
+          "lastDataRow": 50,
+          "dataRows": 31,
+          "metaRows": [],
+          "emptyRows": [8, 10, 11, 21, 23, 24, 25, 35, 37, 38, 39, 40, 51],
+          "sumRows": [9, 22, 36, 52],
+          "footerRows": [],
+          "merges": []
+        },
+        {
+          "sheet": "Nyförsäljning",
+          "headerRow": 4,
+          "firstDataRow": 6,
+          "lastDataRow": 7,
+          "dataRows": 2,
+          "metaRows": [1, 2],
+          "emptyRows": [3],
+          "sumRows": [8],
+          "footerRows": [],
+          "merges": ["A1:Q1", "A4:A5", "B4:B5", "C4:E4", "F4:H4", "I4:K4", "L4:N4", "O4:Q4"]
+        }
+      ],
+      "aliases": {},
+      "templates": [
+        {
+          "datasetKey": "ip_timmar",
+          "name": "Bemanning – månadsavstämning (timmar)",
+          "headerSignature": [
+            "kund",
+            "år/månad",
+            "timmar",
+            "inkomst",
+            "lön",
+            "kostnad",
+            "tb 1",
+            "tb 1 (%)",
+            "faktor"
+          ],
+          "version": 1,
+          "config": {
+            "kind": "table",
+            "counters": [],
+            "period": { "kind": "column", "column": "år/månad" },
+            "company": { "kind": "fixed", "company": "MBAB" },
+            "scenario": "utfall",
+            "steps": [{ "op": "constant", "column": "verksamhet", "value": "Bemanning" }],
+            "columns": [
+              { "column": "kund", "type": "text", "usage": "dimension", "dimensionKey": "kund" },
+              { "column": "år/månad", "type": "date", "usage": "period" },
+              { "column": "timmar", "type": "hours", "usage": "measure", "metricKey": "timmar" },
+              { "column": "inkomst", "type": "amount", "usage": "ignore" },
+              { "column": "lön", "type": "amount", "usage": "ignore" },
+              { "column": "kostnad", "type": "amount", "usage": "ignore" },
+              { "column": "tb 1", "type": "amount", "usage": "ignore" },
+              { "column": "tb 1 (%)", "type": "percent", "usage": "ignore" },
+              { "column": "faktor", "type": "number", "usage": "ignore" },
+              {
+                "column": "verksamhet",
+                "type": "text",
+                "usage": "dimension",
+                "dimensionKey": "verksamhet"
+              }
+            ]
+          }
+        },
+        {
+          "datasetKey": "ip_fakturering",
+          "name": "Bemanning – månadsavstämning (fakturerat, lön, kostnad)",
+          "headerSignature": [
+            "kund",
+            "år/månad",
+            "timmar",
+            "inkomst",
+            "lön",
+            "kostnad",
+            "tb 1",
+            "tb 1 (%)",
+            "faktor"
+          ],
+          "version": 1,
+          "config": {
+            "kind": "table",
+            "counters": [],
+            "period": { "kind": "column", "column": "år/månad" },
+            "company": { "kind": "fixed", "company": "MBAB" },
+            "scenario": "utfall",
+            "steps": [],
+            "columns": [
+              { "column": "kund", "type": "text", "usage": "dimension", "dimensionKey": "kund" },
+              { "column": "år/månad", "type": "date", "usage": "period" },
+              { "column": "timmar", "type": "hours", "usage": "ignore" },
+              {
+                "column": "inkomst",
+                "type": "amount",
+                "usage": "measure",
+                "metricKey": "fakturerat_ip"
+              },
+              { "column": "lön", "type": "amount", "usage": "measure", "metricKey": "lonekostnad" },
+              {
+                "column": "kostnad",
+                "type": "amount",
+                "usage": "measure",
+                "metricKey": "konsultkostnad"
+              },
+              { "column": "tb 1", "type": "amount", "usage": "ignore" },
+              { "column": "tb 1 (%)", "type": "percent", "usage": "ignore" },
+              { "column": "faktor", "type": "number", "usage": "ignore" }
+            ]
+          }
+        }
+      ],
+      "builtinTemplates": true,
+      "reconcileConfig": "manadsavstamning_bemanning.json",
+      "counts": {
+        "blocks": 4,
+        "customerRows": 29,
+        "noDataRows": 2,
+        "hashRows": 1,
+        "subtotalRows": 4,
+        "repeatedHeaders": 3
+      }
+    },
+    {
       "file": "workbuster_deltagare_MBAB.xlsx",
       "truth": "workbuster_deltagare_MBAB.json",
       "months": [
@@ -1342,7 +1601,7 @@
         "2026-09"
       ],
       "format": "xlsx",
-      "datasetKey": "wb_deltagare",
+      "datasetKeys": ["wb_deltagare"],
       "kind": "cases",
       "description": "Workbuster deltagarexport Miljonbemanning AB: metarad med exportdatum 2026-10-05 ovanför rubriken, en rad per deltagare.",
       "companies": ["MBAB"],
@@ -1476,7 +1735,7 @@
         "2026-09"
       ],
       "format": "xlsx",
-      "datasetKey": "wb_deltagare",
+      "datasetKeys": ["wb_deltagare"],
       "kind": "cases",
       "description": "Workbuster deltagarexport Miljonbemanning Restart AB: metarad med exportdatum 2026-10-05 ovanför rubriken, en rad per deltagare.",
       "companies": ["MBR"],
@@ -1584,6 +1843,175 @@
       }
     },
     {
+      "file": "workbuster_fakturor_MBAB_2024.xlsx",
+      "truth": "workbuster_fakturor_MBAB_2024.json",
+      "months": ["2023-11", "2024-01", "2024-02", "2024-03", "2024-04", "2024-05"],
+      "format": "xlsx",
+      "datasetKeys": ["wb_ordrar"],
+      "kind": "table",
+      "description": "Workbusters fakturaexport 2024 (bladen Fakturor och Bokföringsorder): period som ”från - till”, krediteringar, program och nivå i fritext i Projekt, avsändaren i en cell med flera rader, sena fakturor för 2023-11 och en rad för 2024-05.",
+      "companies": ["MBAB"],
+      "scenario": "utfall",
+      "choices": {},
+      "layout": [
+        {
+          "sheet": "Fakturor",
+          "headerRow": 1,
+          "firstDataRow": 2,
+          "lastDataRow": 104,
+          "dataRows": 103,
+          "metaRows": [],
+          "emptyRows": [],
+          "sumRows": [],
+          "footerRows": [],
+          "merges": []
+        },
+        {
+          "sheet": "Bokföringsorder",
+          "headerRow": 1,
+          "firstDataRow": 3,
+          "lastDataRow": 4,
+          "dataRows": 2,
+          "metaRows": [],
+          "emptyRows": [],
+          "sumRows": [2],
+          "footerRows": [],
+          "merges": []
+        }
+      ],
+      "aliases": {},
+      "templates": [
+        {
+          "datasetKey": "wb_ordrar",
+          "name": "Workbuster – fakturor",
+          "headerSignature": [
+            "genomförandereferens",
+            "fakturanummer",
+            "ordernummer",
+            "period",
+            "fakturadatum",
+            "förfallodatum",
+            "fakturerat belopp (exkl. moms)",
+            "fakturerat belopp (inkl. moms)",
+            "varav moms",
+            "betalningsstatus",
+            "deltagandegrad",
+            "projekt",
+            "ansvarig coach",
+            "avsändare",
+            "mottagare",
+            "underleverantör"
+          ],
+          "version": 1,
+          "config": {
+            "kind": "table",
+            "steps": [
+              {
+                "op": "split",
+                "column": "period",
+                "mode": "delimiter",
+                "delimiter": " - ",
+                "into": ["periodstart", "periodslut"]
+              },
+              {
+                "op": "classify",
+                "column": "projekt",
+                "into": "verksamhet",
+                "rules": [
+                  { "operator": "contains", "value": "rom2", "label": "ROM2" },
+                  { "operator": "starts_with", "value": "kvl", "label": "KVL" },
+                  { "operator": "starts_with", "value": "miljonbemanning", "label": "KROM" }
+                ],
+                "otherwise": "keep"
+              },
+              {
+                "op": "classify",
+                "column": "projekt",
+                "into": "nivå",
+                "rules": [
+                  { "operator": "contains", "value": "nivå a", "label": "A" },
+                  { "operator": "contains", "value": "nivå b", "label": "B" },
+                  { "operator": "contains", "value": "nivå c", "label": "C" }
+                ],
+                "otherwise": "empty"
+              }
+            ],
+            "columns": [
+              { "column": "genomförandereferens", "type": "text", "usage": "case_key" },
+              { "column": "fakturanummer", "type": "text", "usage": "ignore", "keep": false },
+              {
+                "column": "ordernummer",
+                "type": "text",
+                "usage": "ignore",
+                "personal": true,
+                "keep": false
+              },
+              { "column": "periodstart", "type": "date", "usage": "period" },
+              { "column": "periodslut", "type": "date", "usage": "ignore" },
+              { "column": "fakturadatum", "type": "date", "usage": "ignore" },
+              { "column": "förfallodatum", "type": "date", "usage": "ignore" },
+              {
+                "column": "fakturerat belopp (exkl. moms)",
+                "type": "amount",
+                "usage": "measure",
+                "metricKey": "af_intakt"
+              },
+              { "column": "fakturerat belopp (inkl. moms)", "type": "amount", "usage": "ignore" },
+              { "column": "varav moms", "type": "amount", "usage": "ignore" },
+              { "column": "betalningsstatus", "type": "text", "usage": "ignore" },
+              { "column": "deltagandegrad", "type": "number", "usage": "ignore" },
+              { "column": "projekt", "type": "text", "usage": "ignore" },
+              { "column": "nivå", "type": "text", "usage": "dimension", "dimensionKey": "niva" },
+              {
+                "column": "verksamhet",
+                "type": "text",
+                "usage": "dimension",
+                "dimensionKey": "verksamhet"
+              },
+              {
+                "column": "ansvarig coach",
+                "type": "text",
+                "usage": "ignore",
+                "personal": true,
+                "keep": false
+              },
+              { "column": "avsändare", "type": "text", "usage": "company" },
+              { "column": "mottagare", "type": "text", "usage": "ignore" },
+              {
+                "column": "underleverantör",
+                "type": "text",
+                "usage": "dimension",
+                "dimensionKey": "underleverantor"
+              }
+            ],
+            "counters": [
+              {
+                "kind": "count_distinct",
+                "metricKey": "fakturerade_deltagare",
+                "column": "genomförandereferens",
+                "positiveOf": "af_intakt"
+              }
+            ],
+            "period": { "kind": "column", "column": "periodstart" },
+            "company": { "kind": "column", "column": "avsändare", "mapping": {} },
+            "scenario": "utfall"
+          },
+          "sheetHint": "Fakturor"
+        }
+      ],
+      "builtinTemplates": true,
+      "strayMonths": ["2023-11", "2024-05"],
+      "reconcileConfig": "workbuster_fakturor.json",
+      "counts": {
+        "rows": 103,
+        "participants": 41,
+        "oneDayRows": 15,
+        "creditRows": 3,
+        "creditedRows": 3,
+        "lateInvoiceRows": 2
+      }
+    },
+    {
       "file": "workbuster_ordrar_MBAB.xlsx",
       "truth": "workbuster_ordrar_MBAB.json",
       "months": [
@@ -1610,7 +2038,7 @@
         "2026-09"
       ],
       "format": "xlsx",
-      "datasetKey": "wb_ordrar",
+      "datasetKeys": ["wb_ordrar"],
       "kind": "table",
       "description": "Workbuster ordrar 2025-01–2026-09 per tjänst, ordertyp och ort; några krediteringar (negativa), belopp ibland som text, Summa-rad sist.",
       "companies": ["MBAB"],

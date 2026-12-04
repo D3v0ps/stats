@@ -3,6 +3,15 @@
   "company": "MBAB",
   "orgNr": "556959-9318",
   "companyName": "Miljonbemanning AB",
+  "program": {
+    "name": "MB Stats testgenerator",
+    "version": "1.0"
+  },
+  "gen": {
+    "date": "2026-10-05",
+    "sign": "Syntetisk"
+  },
+  "omfattn": null,
   "encoding": "cp437",
   "declaredFormat": "PC8",
   "psaldoMode": "cumulative",

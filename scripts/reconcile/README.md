@@ -56,16 +56,19 @@ stör inte), och Excels `sep=;`-rad överst används om den finns.
    gitignorerad om den ändå hamnar i repot).
 2. **Välj konfiguration** i `configs/` efter filtyp:
 
-   | Fil                                    | Konfiguration                  |
-   | -------------------------------------- | ------------------------------ |
-   | Intelliplan timmar (xlsx eller csv)    | `intelliplan_timmar.json`      |
-   | Intelliplan frånvaro                   | `intelliplan_franvaro.json`    |
-   | Intelliplan fakturerings-/löneunderlag | `intelliplan_fakturering.json` |
-   | Intelliplan konsultlista               | `intelliplan_konsulter.json`   |
-   | Workbuster deltagare                   | `workbuster_deltagare.json`    |
-   | Workbuster ordrar                      | `workbuster_ordrar.json`       |
-   | Fortnox kundfakturor                   | `fortnox_kundforsaljning.json` |
-   | Budget (brett format)                  | `budget.json`                  |
+   | Fil                                    | Konfiguration                     |
+   | -------------------------------------- | --------------------------------- |
+   | Intelliplan timmar (xlsx eller csv)    | `intelliplan_timmar.json`         |
+   | Intelliplan frånvaro                   | `intelliplan_franvaro.json`       |
+   | Intelliplan fakturerings-/löneunderlag | `intelliplan_fakturering.json`    |
+   | Intelliplan konsultlista               | `intelliplan_konsulter.json`      |
+   | Workbuster deltagare                   | `workbuster_deltagare.json`       |
+   | Workbuster ordrar                      | `workbuster_ordrar.json`          |
+   | Fortnox kundfakturor                   | `fortnox_kundforsaljning.json`    |
+   | Budget (brett format)                  | `budget.json`                     |
+   | Månadsavstämning Bemanning             | `manadsavstamning_bemanning.json` |
+   | Intelliplan sjukfrånvaro (ReportData)  | `intelliplan_sjuk.json`           |
+   | Workbuster fakturor                    | `workbuster_fakturor.json`        |
 
 3. **Anpassa kopian om den riktiga filen ser annorlunda ut.** Kopiera konfigurationen (t.ex. till
    `configs/karim_timmar.json`) och ändra bara det som skiljer:
@@ -85,7 +88,11 @@ stör inte), och Excels `sep=;`-rad överst används om den finns.
    - `metrics`: `{"key": …, "sum": kolumn}`, `{"key": …, "count_rows": true}` eller
      `{"key": …, "count_distinct": id-kolumn, "positive_of": beloppskolumn}` (unika id per
      månad med nettobelopp över noll, räknade i den grupp där id:t har störst belopp).
-   - `period`: `{"column": "datum"}`, `{"meta_regex": "..."}` (ur rubrikraderna),
+   - Ett mått kan ha egna `dims` utöver konfigurationens, t.ex. `{"key": "timmar", "sum":
+"timmar", "dims": {"verksamhet": {"const": "Bemanning"}}}` när bara det måttet har en konstant.
+   - `period`: `{"column": "datum"}` (även text som `2026 - 4`), `{"column": "period",
+"regex": "^(\\d{4}-\\d{2}-\\d{2})"}` (datumet ur en längre text, t.ex. periodens start),
+     `{"meta_regex": "..."}` (ur rubrikraderna),
      `{"filename_regex": "..."}` eller `{"fixed": "2026-09"}`.
    - `company`: `{"filename_regex": "_(MBAB|MBR)[_.]"}` eller `{"fixed": "MBAB"}`.
    - deltagar-/konsultlistor (`kind: "cases"`): `cases.from_month` och `cases.to_month`

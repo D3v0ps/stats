@@ -106,6 +106,8 @@ describe.each(SIE_FIXTURES)("toLedger(%s) against the generator's truth", (name)
     for (const year of Object.values(truth.years)) {
       const perMonth: Record<string, number> = {};
       for (const r of totals(result.rows, year.yearOffset)) {
+        // The closing accounts 8990–8999 are not part of the result.
+        if (r.account >= 8990) continue;
         perMonth[r.month] = (perMonth[r.month] ?? 0) - ore(r.amount);
       }
       expect(perMonth).toEqual(

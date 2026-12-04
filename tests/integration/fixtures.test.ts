@@ -76,10 +76,8 @@ describe("fixtures through runTemplate equal the truth", () => {
 
     it("keeps the dataset, scenario, companies and months of the truth", async () => {
       const rs = await ingest();
-      for (const r of rs) {
-        expect(r.datasetKey).toBe(entry.datasetKey);
-        expect(r.scenario).toBe(entry.scenario);
-      }
+      expect(new Set(rs.map((r) => r.datasetKey))).toEqual(new Set(entry.datasetKeys));
+      for (const r of rs) expect(r.scenario).toBe(entry.scenario);
       const truth = readTruth(entry);
       const companies = [...new Set(rs.flatMap((r) => r.companies))].sort();
       expect(companies).toEqual([...new Set(truth.map((f) => f.company))].sort());
@@ -110,8 +108,11 @@ describe("fixtures through runTemplate equal the truth", () => {
       .filter((e) =>
         cellTexts(readWorkbook(readFixture(e.file), e.file)).some((t) => containsPersonnummer(t)),
       )
-      .map((e) => e.datasetKey);
-    expect(new Set(withPnr)).toEqual(new Set(["ip_timmar", "ip_konsulter", "wb_deltagare"]));
+      .flatMap((e) => e.datasetKeys);
+    // wb_ordrar: a Workbuster order number whose tail reads as a personnummer.
+    expect(new Set(withPnr)).toEqual(
+      new Set(["ip_timmar", "ip_konsulter", "wb_deltagare", "wb_ordrar"]),
+    );
   });
 });
 

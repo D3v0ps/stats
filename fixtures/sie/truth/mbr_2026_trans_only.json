@@ -3,6 +3,15 @@
   "company": "MBR",
   "orgNr": "559208-9071",
   "companyName": "Miljonbemanning Restart AB",
+  "program": {
+    "name": "MB Stats testgenerator",
+    "version": "1.0"
+  },
+  "gen": {
+    "date": "2026-10-05",
+    "sign": "Syntetisk"
+  },
+  "omfattn": null,
   "encoding": "cp437",
   "declaredFormat": "PC8",
   "psaldoMode": "none",

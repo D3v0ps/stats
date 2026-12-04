@@ -186,16 +186,17 @@ describe("fixture files through the mapping helpers", () => {
     expectTruth(facts, truthOf("budget_2026.xlsx"), "budget_2026.xlsx");
   });
 
-  it("leaves no month of a fixture out by default apart from open ones", async () => {
+  it("leaves no month of a fixture out by default apart from open and stray ones", async () => {
     // The synthetic files hold whole months; the month guard must not take them for partial.
+    // Only the late invoices of the Workbuster export are stray.
     const now = new Date("2026-12-15T12:00:00Z");
     for (const f of withTemplates) {
       for (const template of templatesOf(f.file)) {
         const guarded = monthGuard(await apply(f.file, template), [], now);
         expect(
-          guarded.filter((g) => g.reason !== "open"),
+          guarded.filter((g) => g.reason !== "open").map((g) => `${g.month} ${g.reason}`),
           f.file,
-        ).toEqual([]);
+        ).toEqual((f.strayMonths ?? []).map((m) => `${m} stray`));
       }
     }
   });
@@ -280,10 +281,12 @@ describe("recognition of the fixture files", () => {
   it("recognizes every file by a compatible template of its own dataset", async () => {
     for (const f of withTemplates) {
       if (f.file === "budget_2026.xlsx") continue;
+      // The monthly reconciliation feeds two datasets from one sheet: one job each.
       const jobs = await recognize(f.file, all);
-      expect(jobs, f.file).toHaveLength(1);
-      expect(jobs[0]?.kind, f.file).toBe("known");
-      if (jobs[0]?.kind === "known") expect(jobs[0].template.datasetKey).toBe(f.datasetKey);
+      expect(
+        jobs.map((j) => (j.kind === "known" ? j.template.datasetKey : j.kind)),
+        f.file,
+      ).toEqual(f.datasetKeys);
     }
   });
 

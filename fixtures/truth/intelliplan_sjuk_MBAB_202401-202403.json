@@ -1,0 +1,308 @@
+[
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3102", "kund": "Kundbolag Beta AB - Lager" },
+    "value": 10
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": {
+      "franvarotyp": "Sjuk LO",
+      "konsult": "3103",
+      "kund": "Kundbolag Beta AB- Kundtjänst"
+    },
+    "value": 1
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3105", "kund": "Kundbolag Alfa AB" },
+    "value": 1
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3108", "kund": "Kundbolag Gamma AB" },
+    "value": 4
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": {
+      "franvarotyp": "Sjuk LO",
+      "konsult": "3111",
+      "kund": "Kundbolag Beta AB- Kundtjänst"
+    },
+    "value": 2
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3112", "kund": "Kundbolag Gamma AB" },
+    "value": 5
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "franvarotyp": "Sjuk UNI", "konsult": "3108", "kund": "Kundbolag Gamma AB" },
+    "value": 5
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": {
+      "franvarotyp": "Sjuk övrigt",
+      "konsult": "3106",
+      "kund": "Kundbolag Beta AB - Lager"
+    },
+    "value": 2
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "franvarotyp": "Sjuk övrigt", "konsult": "3107", "kund": "Kundbolag Gamma AB" },
+    "value": 1
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": {
+      "franvarotyp": "Sjuk övrigt",
+      "konsult": "3110",
+      "kund": "Kundbolag Beta AB - Lager"
+    },
+    "value": 5
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3104", "kund": "Kundbolag Gamma AB" },
+    "value": 3
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": {
+      "franvarotyp": "Sjuk LO",
+      "konsult": "3107",
+      "kund": "Kundbolag Beta AB- Kundtjänst"
+    },
+    "value": 1
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "franvarotyp": "Sjuk UNI", "konsult": "3105", "kund": "Kundbolag Delta AB" },
+    "value": 2
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "franvarotyp": "Sjuk UNI", "konsult": "3109", "kund": "Kundbolag Alfa AB" },
+    "value": 1
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3102", "kund": "Kundbolag Gamma AB" },
+    "value": 1
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3104", "kund": "Kundbolag Gamma AB" },
+    "value": 4
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3106", "kund": "Kundbolag Beta AB - Lager" },
+    "value": 5
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "franvarotyp": "Sjuk UNI", "konsult": "3101", "kund": "Kundbolag Alfa AB" },
+    "value": 2
+  },
+  {
+    "metricKey": "sjukpass",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "franvarotyp": "Sjuk övrigt", "konsult": "3112", "kund": "Kundbolag Gamma AB" },
+    "value": 4
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3102", "kund": "Kundbolag Beta AB - Lager" },
+    "value": 76
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": {
+      "franvarotyp": "Sjuk LO",
+      "konsult": "3103",
+      "kund": "Kundbolag Beta AB- Kundtjänst"
+    },
+    "value": 5.5
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3105", "kund": "Kundbolag Alfa AB" },
+    "value": 8
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3108", "kund": "Kundbolag Gamma AB" },
+    "value": 16
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": {
+      "franvarotyp": "Sjuk LO",
+      "konsult": "3111",
+      "kund": "Kundbolag Beta AB- Kundtjänst"
+    },
+    "value": 8
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3112", "kund": "Kundbolag Gamma AB" },
+    "value": 38
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "franvarotyp": "Sjuk UNI", "konsult": "3108", "kund": "Kundbolag Gamma AB" },
+    "value": 40
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": {
+      "franvarotyp": "Sjuk övrigt",
+      "konsult": "3106",
+      "kund": "Kundbolag Beta AB - Lager"
+    },
+    "value": 8
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "franvarotyp": "Sjuk övrigt", "konsult": "3107", "kund": "Kundbolag Gamma AB" },
+    "value": 5.5
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": {
+      "franvarotyp": "Sjuk övrigt",
+      "konsult": "3110",
+      "kund": "Kundbolag Beta AB - Lager"
+    },
+    "value": 32
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3104", "kund": "Kundbolag Gamma AB" },
+    "value": 12
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": {
+      "franvarotyp": "Sjuk LO",
+      "konsult": "3107",
+      "kund": "Kundbolag Beta AB- Kundtjänst"
+    },
+    "value": 5.5
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "franvarotyp": "Sjuk UNI", "konsult": "3105", "kund": "Kundbolag Delta AB" },
+    "value": 16
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "franvarotyp": "Sjuk UNI", "konsult": "3109", "kund": "Kundbolag Alfa AB" },
+    "value": 4
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3102", "kund": "Kundbolag Gamma AB" },
+    "value": 7.6
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3104", "kund": "Kundbolag Gamma AB" },
+    "value": 22
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "franvarotyp": "Sjuk LO", "konsult": "3106", "kund": "Kundbolag Beta AB - Lager" },
+    "value": 38
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "franvarotyp": "Sjuk UNI", "konsult": "3101", "kund": "Kundbolag Alfa AB" },
+    "value": 15.2
+  },
+  {
+    "metricKey": "sjuktimmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "franvarotyp": "Sjuk övrigt", "konsult": "3112", "kund": "Kundbolag Gamma AB" },
+    "value": 16
+  }
+]

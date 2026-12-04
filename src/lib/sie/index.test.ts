@@ -8,6 +8,7 @@ import {
 } from "@/lib/contracts";
 import { decodeCp437, encodeCp437 } from "@/lib/core/cp437";
 import { monthRange } from "@/lib/core/month";
+import { basAccountName } from "./bas";
 import { canonicalLedger, ingestSie } from "./index";
 import { sha256Hex } from "./sha256";
 import { readSieFixture, readSieTruth, SIE_FIXTURES } from "./test-fixtures";
@@ -51,7 +52,7 @@ describe.each(SIE_FIXTURES)("ingestSie(%s)", (name) => {
       size: bytes.length,
     });
     expect(r.contentHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(r.asOfDate).toBe("2026-10-05");
+    expect(r.asOfDate).toBe(truth.gen.date);
     expect(r.report.encoding).toBe(truth.encoding);
     expect(r.report.issues).toEqual([]);
     expect(r.report.rowsRead).toBeGreaterThan(0);
@@ -125,17 +126,31 @@ describe.each(SIE_FIXTURES)("ingestSie(%s)", (name) => {
       expect(r.ledger?.objects).toEqual([]);
       return;
     }
+    // Booked accounts without #KONTO are named from the BAS chart when it has them (8980).
+    const unnamed = [
+      ...new Set(Object.values(truth.years).flatMap((y) => Object.keys(y.accountMonth))),
+    ].filter((a) => truth.accounts[a] === undefined);
+    const names = {
+      ...truth.accounts,
+      ...Object.fromEntries(unnamed.map((a) => [a, basAccountName(Number(a))])),
+    };
     expect(r.ledger?.accounts).toEqual(
-      Object.entries(truth.accounts)
+      Object.entries(names)
         .filter(([a]) => Number(a) >= 3000 && Number(a) <= 8999)
+        .sort(([a], [b]) => Number(a) - Number(b))
         .map(([account, accountName]) => ({
           company: truth.company,
           account: Number(account),
           name: accountName,
         })),
     );
+    // Only kostnadsställen that carry amounts become objects.
+    const booked = new Set(
+      Object.values(truth.years).flatMap((y) => Object.keys(y.objectAccountMonth["1"] ?? {})),
+    );
     expect(r.ledger?.objects).toEqual(
       Object.entries(truth.objects["1"] ?? {})
+        .filter(([code]) => booked.has(code))
         .map(([code, objectName]) => ({ company: truth.company, dimNo: 1, code, name: objectName }))
         .sort((a, b) => (a.code < b.code ? -1 : 1)),
     );

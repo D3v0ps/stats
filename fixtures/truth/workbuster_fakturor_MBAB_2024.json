@@ -1,0 +1,562 @@
+[
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2023-11",
+    "dims": { "niva": "A", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 925
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2023-11",
+    "dims": { "niva": "B", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 1225
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "(saknas)", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 21267.5
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "A", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 3700
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "A", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 3610
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "A", "underleverantor": "Vägledarna i Mitt AB", "verksamhet": "KVL" },
+    "value": 6600
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "B", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 46496.5
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "B", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 4900
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "B", "underleverantor": "Stödpartner Syd AB", "verksamhet": "ROM2" },
+    "value": 2450
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "C", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 43380
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "C", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 6200
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "C", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 8744.75
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "(saknas)", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 37432
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "A", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 4590
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "A", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 12388.75
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "A", "underleverantor": "Vägledarna i Mitt AB", "verksamhet": "KVL" },
+    "value": 3300
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "B", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 38691
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "B", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 7400
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "B", "underleverantor": "Stödpartner Syd AB", "verksamhet": "ROM2" },
+    "value": 7350
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "C", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 47753.5
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "C", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 9300
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "C", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 9300
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "(saknas)", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 29684.5
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "A", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 8330
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "A", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 4530
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "A", "underleverantor": "Vägledarna i Mitt AB", "verksamhet": "KVL" },
+    "value": 3300
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "B", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 8580
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "B", "underleverantor": "Stödpartner Syd AB", "verksamhet": "ROM2" },
+    "value": 18619.5
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "C", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 12056
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "C", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 7900
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "C", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 12400
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "A", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 12397.25
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "A", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 930
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "B", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 32838.5
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "B", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 11150.5
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "B", "underleverantor": "Stödpartner Syd AB", "verksamhet": "ROM2" },
+    "value": 7350
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "C", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 38727
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "C", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 9300
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "C", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 12400
+  },
+  {
+    "metricKey": "af_intakt",
+    "company": "MBAB",
+    "month": "2024-05",
+    "dims": { "niva": "A", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 179
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2023-11",
+    "dims": { "niva": "A", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2023-11",
+    "dims": { "niva": "B", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "(saknas)", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "A", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 2
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "A", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 3
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "A", "underleverantor": "Vägledarna i Mitt AB", "verksamhet": "KVL" },
+    "value": 2
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "B", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "B", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 2
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "B", "underleverantor": "Stödpartner Syd AB", "verksamhet": "ROM2" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "C", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "C", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 2
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "niva": "C", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 2
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "(saknas)", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "A", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 2
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "A", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 4
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "A", "underleverantor": "Vägledarna i Mitt AB", "verksamhet": "KVL" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "B", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "B", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 4
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "B", "underleverantor": "Stödpartner Syd AB", "verksamhet": "ROM2" },
+    "value": 4
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "C", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "C", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 3
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "niva": "C", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 3
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "(saknas)", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "A", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 5
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "A", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 3
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "A", "underleverantor": "Vägledarna i Mitt AB", "verksamhet": "KVL" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "B", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 4
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "B", "underleverantor": "Stödpartner Syd AB", "verksamhet": "ROM2" },
+    "value": 4
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "C", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "C", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 3
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "niva": "C", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 4
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "A", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 5
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "A", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "B", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "B", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 3
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "B", "underleverantor": "Stödpartner Syd AB", "verksamhet": "ROM2" },
+    "value": 3
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "C", "underleverantor": "(saknas)", "verksamhet": "KROM" },
+    "value": 1
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "C", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 3
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "niva": "C", "underleverantor": "INHOUSE", "verksamhet": "ROM2" },
+    "value": 4
+  },
+  {
+    "metricKey": "fakturerade_deltagare",
+    "company": "MBAB",
+    "month": "2024-05",
+    "dims": { "niva": "A", "underleverantor": "Coachbolaget Norr AB", "verksamhet": "ROM2" },
+    "value": 1
+  }
+]

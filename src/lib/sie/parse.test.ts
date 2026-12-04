@@ -46,9 +46,9 @@ describe.each(SIE_FIXTURES)("parseSie(%s)", (name) => {
     expect(sie.flagga).toBe(0);
     expect(sie.format).toBe("PC8");
     expect(sie.sietyp).toBe("4");
-    expect(sie.program).toEqual({ name: "MB Stats testgenerator", version: "1.0" });
-    expect(sie.gen).toEqual({ date: "2026-10-05", sign: "Syntetisk" });
-    expect(sie.omfattn).toBeNull();
+    expect(sie.program).toEqual(truth.program);
+    expect(sie.gen).toEqual(truth.gen);
+    expect(sie.omfattn).toBe(truth.omfattn);
     expect(sie.fnamn).toBe(truth.companyName);
     expect(sie.orgnr).toBe(truth.orgNr);
   });

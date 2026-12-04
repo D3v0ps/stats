@@ -1,7 +1,9 @@
 # Test fixtures: messy import files and their ground truth
 
 Synthetic, deliberately messy versions of the files Karim exports from Intelliplan, Workbuster,
-Fortnox and the budget workbook, plus the facts the app must produce from each of them.
+Fortnox and the budget workbook, and of the monthly pack (Bemanning's reconciliation workbook,
+Intelliplan's sick-leave report, Workbuster's invoices; its SIE files are in `fixtures/sie`),
+plus the facts the app must produce from each of them.
 **Every name, personnummer, amount and id is fictional** (seeded PRNG); the personnummer are
 checksum-valid on purpose so the PII detection has something real to catch, and their
 födelsenummer (the three digits before the check digit) is always 980–999, the series of
@@ -72,7 +74,7 @@ One entry per file. Integration tests should iterate it instead of hard-coding n
 
 | Field                   | Meaning                                                                                                                                                                                                                                              |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `datasetKey`, `kind`    | catalog dataset; `table`, `cases` or `reference` (no facts)                                                                                                                                                                                          |
+| `datasetKeys`, `kind`   | catalog datasets, one per template (the reconciliation feeds two); `table`, `cases` or `reference` (no facts)                                                                                                                                        |
 | `companies`, `scenario` | companies in the truth; `utfall` or `budget`                                                                                                                                                                                                         |
 | `months`                | months present in the truth                                                                                                                                                                                                                          |
 | `choices`               | `UploadChoices` that reproduce the truth (`month`, `company`, `asOfDate`)                                                                                                                                                                            |
@@ -82,6 +84,8 @@ One entry per file. Integration tests should iterate it instead of hard-coding n
 | `templates`             | `ImportTemplate` objects (validated against `ImportTemplateSchema` in the test) that reproduce the truth                                                                                                                                             |
 | `sameTruthAs`, `drift`  | identical data in another shape; expected signature diff for the drifted file                                                                                                                                                                        |
 | `counts`                | rows by meaning, e.g. `filteredUnstaffed`, `duplicateRows`, `creditNotes`                                                                                                                                                                            |
+| `builtinTemplates`      | the templates are the app's built-in ones (`src/lib/import-ui/builtin-templates.ts`); `tests/integration/builtin-templates.test.ts` checks they are equal and runs the file with nothing else                                                        |
+| `strayMonths`           | months the review leaves out by default as stray (late invoices for another period)                                                                                                                                                                  |
 | `reconcileConfig`       | `scripts/reconcile/configs/<name>` used by the selftest                                                                                                                                                                                              |
 
 Suggested integration test per entry: read the file → detect the table (expect
@@ -320,3 +324,76 @@ An "Excel" file that is an HTML table (UTF-8, CRLF, `&ouml;`-style entities, `&n
 `x:num`): `Kundnummer | Kundnamn | Arbetsställe`, 11 rows, 9 customer numbers, including
 `1008 Postnord` beside `1007 PostNord AB` and the presentation customer. It feeds the `kund`
 aliases; the truth is `[]`.
+
+## The monthly pack (2024)
+
+The exports that arrive every month, laid out like the real ones and run by the built-in
+templates without a mapping. They use 2024 so they never meet the other fixtures' months. Every
+customer, consultant, coach, project and amount is invented. Company MB AB throughout.
+
+### 12. `manadsavstamning_bemanning_2024.xlsx` → `ip_timmar` and `ip_fakturering`
+
+Sheet `2024 ` (trailing space): four month blocks stacked on one sheet, each a header row,
+customer rows, a blank row, an unlabeled subtotal (numbers in C–I only) and blank rows. The
+header drifts: January `Kund | År/månad | Timmar | Inkomst | Lön | Kostnad | TB 1 | TB 1 (%) |
+Faktor`; February `Koncern (Kund)`, `TB | TB` and a headed note column `TB1 jämfört med frg
+månad`; March `Intäkt` and `TB  (%)` (two spaces); April the same without the note header.
+År/månad is a date (`mmm-yy`), in February a date on the 24th (`d-mmm`, Excel's reading of
+"feb-24") and in April the text `2024 - 4`. From February every row has a note in J and some a
+free-text note in K. Customers without invoicing that month close a block with spaces in C–I
+(February's with `########` as its month). Kostnad = full employer cost of Lön (×1,5–1,62),
+TB 1 = Inkomst − Kostnad, Faktor = Inkomst ÷ Lön; one March row has a negative TB 1. March's
+typed subtotal is 1 234,56 kr off on Kostnad and TB 1; April's has no Faktor. Sheet
+`Nyförsäljning` is a derived view (merged title, month groups as dates a year off, `Timmar |
+Intäkt | TB1` per group, one customer spelled differently) and must never get a card.
+
+Templates (built-in): `Bemanning – månadsavstämning (timmar)` (timmar → `timmar`, constant
+verksamhet `Bemanning`) and `… (fakturerat, lön, kostnad)` (Inkomst → `fakturerat_ip`, Lön →
+`lonekostnad`, Kostnad → `konsultkostnad`), both kund → `kund`, period År/månad, company fixed.
+Truth: per kund and month 2024-01…04.
+
+### 13. `intelliplan_sjuk_MBAB_202401-202403.xlsx` → `ip_franvaro`
+
+Sheet `ReportData`, header on row 1: `Leveransansvarig_Id | Leveransansvarig | Frånvaroorsak_Id
+| Frånvaroorsak | Arbetsställe (Kund)_Id | Arbetsställe (Kund) | Konsult_Id | Konsult | Datum |
+Frånvarotimmar`. One row per sick day (weekends included); ids as numbers, Datum as ISO text,
+hours 4/5,5/7,6/8. Half of the consultant names have a double space. Reasons `SJUK LO`, `SJUK
+UNI`, `SJUK KARENS` and `SEMESTER`; workplaces include `Kundbolag Beta AB - Lager` and
+`Kundbolag Beta AB- Kundtjänst`, one without a delivery manager. Three 0-hour rows without
+workplace (one repeats a real day).
+
+Template (built-in) `Intelliplan – sjukfrånvaro (ReportData)`: classify Frånvaroorsak into
+`Sjuk LO`, `Sjuk UNI`, `Sjuk övrigt` (anything else starting with "sjuk") and leave other reasons
+empty · filter empty · filter 0 hours. Arbetsställe → `kund`, Konsult_Id → `konsult`, the
+category → `franvarotyp`, Frånvarotimmar → `sjuktimmar`, counter `sjukpass`; names and the
+delivery manager's id are removed. Truth: per kund × konsult × franvarotyp, 2024-01…03.
+
+### 14. `workbuster_fakturor_MBAB_2024.xlsx` → `wb_ordrar`
+
+Sheet `Fakturor` with Workbuster's 16 columns (`Genomförandereferens` … `Underleverantör`) and
+sheet `Bokföringsorder` (an unlabeled totals row, `Kund`, `Moms`; never a card). One row per
+invoice: Period `YYYY-MM-DD - YYYY-MM-DD` (whole months, a part month at the start, one-day
+result payments with amounts of their own, two-month KVL periods), Fakturadatum about a month
+after the period, Förfallodatum +30 days (+1 for a credit), 25 % VAT. Projekt is free text:
+ROM2 with `" - "` and `", "`, `NIVÅ` in capitals, ROM2 INHOUSE (one with a tab), `KVL Österby
+Nivå A` and `Miljonbemanning <ort> Nivå X` (and one without a level). Three credited invoices
+(`Krediterad` + `Kredit` sharing participant, period and project), two invoiced again; one
+participant moves from level A to B in February. Avsändare and Mottagare are multi-line cells
+(the sender's org number without hyphen). One order number's tail is a test-series personnummer.
+Two late invoices for 2023-11 and one row for 2024-05 are the `strayMonths`.
+
+Template (built-in) `Workbuster – fakturor`: split Period on `" - "` (start = the service month)
+· classify Projekt into verksamhet (`rom2` → ROM2, `kvl…` → KVL, `miljonbemanning…` → KROM,
+else kept) and nivå (A/B/C, else empty). exkl. moms → `af_intakt`; verksamhet, nivå →
+`niva`, Underleverantör → `underleverantor` (empty = `(saknas)`); company from Avsändare;
+Genomförandereferens is counted (`fakturerade_deltagare`: net above 0 in the month, once, in the
+group with the largest amount) and never stored. Truth: per verksamhet × niva × underleverantor
+and service month, 2023-11 and 2024-01…05.
+
+### SIE: `fixtures/sie/mbab_2024_closed_prev_year.se`, `fixtures/sie/mbr_2024.se`
+
+Fortnox-style exports made on 2024-04-05 with balances up to 2024-02-29 (`#OMFATTN`), so March
+is missing. MB AB's previous year 2023 is closed: 8999 Årets resultat in December, also on
+kostnadsställe 8, which the result leaves out; 8980 has no `#KONTO`; six kostnadsställen are
+declared and three used; subcontractors are booked on project (dimension 6) lines only. MB
+Restart has the same two months, so the board has both companies.

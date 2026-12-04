@@ -240,7 +240,13 @@ Kontogrupper warns when an edit makes a group stop (or start) being a budget lea
   the hosted auth settings as comments (with the `config push` warning) and holds no secrets.
 - `tests/integration/sie.test.ts`: every `fixtures/sie` file through `ingestSie` vs
   `fixtures/sie/truth` (result per month, per account, per kostnadsställe; unknown org →
-  company null, nothing to stage).
+  company null, nothing to stage; months missing after `#OMFATTN` and closing entries named).
+- `tests/integration/builtin-templates.test.ts`: the monthly pack's synthetic exports through
+  the ingest service with only the built-in templates (recognize → `planJobs` → apply): one
+  known card per dataset (two for the reconciliation, none for `Nyförsäljning` or
+  `Bokföringsorder`), no choices, facts equal to the truth, only the late invoices left out by
+  the month guard, no names or participant references in any result; every other fixture stays
+  a new report type.
 - `tests/integration/budget.test.ts`: the budget truth as ledger budgets through the engine.
 - `supabase/tests/db-roundtrip.test.ts`: fixtures + one SIE file staged and published through
   the repo functions into PGlite, then a query matrix (metrics × month/quarter/YTD/R12 ×

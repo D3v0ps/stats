@@ -64,7 +64,15 @@ interface FixtureSpec {
   /** Opening balances (öre) of the earliest year for these balance accounts. */
   openingBalances: Record<number, number>;
   pbudget: boolean;
+  /** #PROGRAM and #GEN; the test generator's own when left out. */
+  program?: { name: string; version: string };
+  gen?: { date: string; sign: string | null };
+  /** #OMFATTN: the day the balances run to. */
+  omfattn?: string;
 }
+
+const DEFAULT_PROGRAM = { name: "MB Stats testgenerator", version: "1.0" };
+const DEFAULT_GEN = { date: "2026-10-05", sign: "Syntetisk" };
 
 export interface GeneratedFixture {
   /** Path relative to fixtures/sie/. */
@@ -445,6 +453,128 @@ function mbrMonth(r: Rng, ym: string, numbering: Numbering, specials: boolean): 
   return c.out;
 }
 
+const MBAB_2024_ACCOUNTS: Record<number, string> = {
+  1510: "Kundfordringar",
+  1930: "Företagskonto/checkkonto/affärskonto",
+  2099: "Årets resultat",
+  2440: "Leverantörsskulder",
+  2640: "Ingående moms",
+  2710: "Personalskatt",
+  2731: "Avräkning lagstadgade sociala avgifter",
+  3041: "Försäljning tjänster 25 %",
+  4600: "Legoarbeten och underentreprenader",
+  5010: "Lokalhyra",
+  6110: "Kontorsmateriel",
+  7010: "Löner till kollektivanställda",
+  7210: "Löner till tjänstemän",
+  7510: "Arbetsgivaravgifter 31,42 %",
+  8410: "Räntekostnader för långfristiga skulder",
+  // 8980 is booked once but has no #KONTO, as in a real Fortnox export.
+  8999: "Årets resultat",
+};
+
+/** Six kostnadsställen are declared; only 2, 3 and 8 carry amounts. */
+const MBAB_2024_OBJECTS: Record<number, Record<string, string>> = {
+  1: {
+    "1": "Arbetsmarknadsprojekt",
+    "2": "Omställning",
+    "3": "Bemanning",
+    "4": "Familjeprojekt",
+    "8": "Overhead kostnader",
+    "21": "Karriärvägledning",
+  },
+  6: { P1: "Projekt Norrby" },
+};
+
+/**
+ * MB AB month as Fortnox exports it: one object per row, so the subcontractor booked on a
+ * project (dimension 6) has no kostnadsställe and its #PSALDO lines are project lines.
+ */
+function mbab2024Month(r: Rng, ym: string, numbering: Numbering): Voucher[] {
+  const c = monthContext(ym, numbering);
+  const { day, add, name } = c;
+  add("D", day(1), `Hyra kontor ${name}`, [
+    row(5010, [[1, "8"]], 3_800_000),
+    row(2640, [], 950_000),
+    row(2440, [], -4_750_000),
+  ]);
+  const ul = randOre(r, 30_000, 60_000);
+  const ulVat = Math.round(ul / 4);
+  add("D", day(12), "Underkonsult", [
+    row(4600, [[6, "P1"]], ul),
+    row(2640, [], ulVat),
+    row(2440, [], -(ul + ulVat)),
+  ]);
+  const office = randOre(r, 1_000, 5_000);
+  const officeVat = Math.round(office / 4);
+  add("D", day(15), "Kontorsmaterial", [
+    row(6110, [], office),
+    row(2640, [], officeVat),
+    row(2440, [], -(office + officeVat)),
+  ]);
+  const w3 = randOre(r, 420_000, 520_000);
+  const w2 = randOre(r, 110_000, 160_000);
+  const w8 = randOre(r, 80_000, 95_000);
+  const [c3, c2, c8] = [w3, w2, w8].map((w) => Math.round(w * 0.3142)) as [number, number, number];
+  const wages = w3 + w2 + w8;
+  const tax = Math.round(wages * 0.3);
+  add("L", day(25), `Lön ${name}`, [
+    row(7010, [[1, "3"]], w3),
+    row(7010, [[1, "2"]], w2),
+    row(7210, [[1, "8"]], w8),
+    row(7510, [[1, "3"]], c3),
+    row(7510, [[1, "2"]], c2),
+    row(7510, [[1, "8"]], c8),
+    row(2710, [], -tax),
+    row(2731, [], -(c3 + c2 + c8)),
+    row(1930, [], -(wages - tax)),
+  ]);
+  for (const [code, lo, hi, label] of [
+    ["3", 720_000, 960_000, "bemanning"],
+    ["2", 200_000, 300_000, "omställning"],
+  ] as const) {
+    const net = randOre(r, lo, hi);
+    const outVat = Math.round(net / 4);
+    add("B", day(28), `Kundfakturor ${label} ${name}`, [
+      row(1510, [], net + outVat),
+      row(3041, [[1, code]], -net),
+      row(2610, [], -outVat),
+    ]);
+  }
+  const interest = randOre(r, 600, 2_000);
+  add("A", day(c.end), "Ränta lån", [row(8410, [], interest), row(1930, [], -interest)]);
+  return c.out;
+}
+
+/**
+ * A closed year: a small tax on 8980 in May, and in December "Årets resultat" on 8999
+ * (kostnadsställe 8) against 2099, which zeroes the year's result accounts.
+ */
+function closedYear(months: string[], seed: number): Voucher[] {
+  const vouchers = generateYear(months, seed, mbab2024Month);
+  const may = months.find((m) => m.endsWith("-05")) as string;
+  const numbering = new Numbering();
+  vouchers.push({
+    series: "M",
+    verno: numbering.take("M"),
+    date: `${may}-31`,
+    text: "Skatt",
+    rows: [row(8980, [], 8_600), row(1930, [], -8_600)],
+  });
+  let result = 0;
+  for (const v of vouchers) {
+    for (const x of v.rows) if (x.account >= 3000 && x.account <= 8989) result += x.ore;
+  }
+  vouchers.push({
+    series: "M",
+    verno: numbering.take("M"),
+    date: `${months[months.length - 1]}-31`,
+    text: "Årets resultat",
+    rows: [row(8999, [[1, "8"]], -result), row(2099, [], result)],
+  });
+  return vouchers;
+}
+
 function generateYear(
   months: string[],
   seed: number,
@@ -545,11 +675,14 @@ function writeSie(spec: FixtureSpec): string {
   L.push("#FLAGGA 0");
   L.push("#FORMAT PC8");
   L.push("#SIETYP 4");
-  L.push('#PROGRAM "MB Stats testgenerator" "1.0"');
-  L.push('#GEN 20261005 "Syntetisk"');
+  const program = spec.program ?? DEFAULT_PROGRAM;
+  const gen = spec.gen ?? DEFAULT_GEN;
+  L.push(`#PROGRAM ${quote(program.name)} ${quote(program.version)}`);
+  L.push(`#GEN ${sieDate(gen.date)}${gen.sign ? ` ${quote(gen.sign)}` : ""}`);
   L.push(`#FNAMN ${quote(spec.fnamn)}`);
   L.push(`#ORGNR ${spec.orgnr}`);
   for (const y of spec.years) L.push(`#RAR ${y.yearNo} ${sieDate(y.start)} ${sieDate(y.end)}`);
+  if (spec.omfattn) L.push(`#OMFATTN ${sieDate(spec.omfattn)}`);
   L.push("#KPTYP EUBAS97");
   L.push("#VALUTA SEK");
   for (const [account, name] of Object.entries(spec.accounts)) {
@@ -757,6 +890,9 @@ function truth(spec: FixtureSpec) {
     company: spec.company,
     orgNr: spec.orgnr,
     companyName: spec.fnamn,
+    program: spec.program ?? DEFAULT_PROGRAM,
+    gen: spec.gen ?? DEFAULT_GEN,
+    omfattn: spec.omfattn ?? null,
     encoding: spec.encoding,
     declaredFormat: "PC8",
     psaldoMode: spec.psaldo,
@@ -777,6 +913,9 @@ function truth(spec: FixtureSpec) {
 const FY2026: FiscalYear = { yearNo: 0, start: "2026-01-01", end: "2026-12-31" };
 const FY2025: FiscalYear = { yearNo: -1, start: "2025-01-01", end: "2025-12-31" };
 const SEP_2026 = "2026-09";
+const FY2024: FiscalYear = { yearNo: 0, start: "2024-01-01", end: "2024-12-31" };
+const FY2023: FiscalYear = { yearNo: -1, start: "2023-01-01", end: "2023-12-31" };
+const FEB_2024 = "2024-02";
 
 const MBAB_OPENING: Record<number, number> = {
   1229: -6_000_000,
@@ -892,6 +1031,38 @@ function specs(): FixtureSpec[] {
       psaldo: "movement",
       psaldoYears: [0, -1],
       verYears: [],
+    },
+    {
+      // Exported on 5 April with balances up to February: March is missing. The previous
+      // year is closed (8999 in December) and has 8980 without an account name.
+      ...mbabBase,
+      file: "mbab_2024_closed_prev_year.se",
+      program: { name: "Fortnox", version: "3.62" },
+      gen: { date: "2024-04-05", sign: null },
+      omfattn: "2024-02-29",
+      years: [FY2024, FY2023],
+      accounts: MBAB_2024_ACCOUNTS,
+      objects: MBAB_2024_OBJECTS,
+      vouchers: new Map([
+        [0, generateYear(monthsOf(FY2024, FEB_2024), 2024, mbab2024Month)],
+        [-1, closedYear(monthsOf(FY2023), 2023)],
+      ]),
+      psaldo: "movement",
+      psaldoYears: [0, -1],
+      verYears: [0],
+    },
+    {
+      // MB Restart for the same months, so the board has both companies.
+      ...mbrBase,
+      file: "mbr_2024.se",
+      program: { name: "Fortnox", version: "3.62" },
+      gen: { date: "2024-04-05", sign: null },
+      omfattn: "2024-02-29",
+      years: [FY2024],
+      vouchers: new Map([[0, generateYear(monthsOf(FY2024, FEB_2024), 2402, plainMbr)]]),
+      psaldo: "movement",
+      psaldoYears: [0],
+      verYears: [0],
     },
     {
       ...mbabBase,

@@ -54,12 +54,15 @@ SELFTEST_CASES: list[tuple[str, str]] = [
     ("intelliplan_franvaro_MBAB_2026-09.csv", "intelliplan_franvaro.json"),
     ("intelliplan_konsulter_MBAB.xlsx", "intelliplan_konsulter.json"),
     ("intelliplan_kundlista.xls", "intelliplan_kundlista.json"),
+    ("intelliplan_sjuk_MBAB_202401-202403.xlsx", "intelliplan_sjuk.json"),
     ("intelliplan_timmar_MBAB_2026-08.xlsx", "intelliplan_timmar.json"),
     ("intelliplan_timmar_MBAB_2026-09.xlsx", "intelliplan_timmar.json"),
     ("intelliplan_timmar_MBAB_2026-09_andrad.xlsx", "intelliplan_timmar.json"),
     ("intelliplan_timmar_MBAB_2026-09_utf16.csv", "intelliplan_timmar.json"),
+    ("manadsavstamning_bemanning_2024.xlsx", "manadsavstamning_bemanning.json"),
     ("workbuster_deltagare_MBAB.xlsx", "workbuster_deltagare.json"),
     ("workbuster_deltagare_MBR.xlsx", "workbuster_deltagare.json"),
+    ("workbuster_fakturor_MBAB_2024.xlsx", "workbuster_fakturor.json"),
     ("workbuster_ordrar_MBAB.xlsx", "workbuster_ordrar.json"),
 ]
 
@@ -290,6 +293,10 @@ def parse_date(value: Any) -> date | None:
                 return date(int(m.group(yi)), int(m.group(mi)), int(m.group(di)))
             except ValueError as exc:
                 raise ReconcileError(f"Ogiltigt datum / invalid date: {value!r}") from exc
+    # A year and month typed by hand, "2026 - 4" or "2026-04": the first of the month.
+    m = re.fullmatch(r"(\d{4})\s*[-/._ ]\s*(\d{1,2})", text)
+    if m and 1 <= int(m.group(2)) <= 12:
+        return date(int(m.group(1)), int(m.group(2)), 1)
     raise ReconcileError(f"Kan inte tolka datumet / cannot parse date: {value!r}")
 
 
@@ -503,11 +510,12 @@ def dim_value(spec: Any, record: dict[str, Any], aliases: dict[str, str]) -> str
     return aliases.get(norm(text), text)
 
 
-def record_dims(cfg: dict[str, Any], record: dict[str, Any]) -> dict[str, str]:
+def record_dims(cfg: dict[str, Any], record: dict[str, Any], extra: dict[str, Any] | None = None) -> dict[str, str]:
+    """The config's dims plus a metric's own (`extra`), e.g. a constant only one metric carries."""
     aliases = cfg.get("aliases", {})
     return {
         dim: dim_value(spec, record, {norm(k): v for k, v in aliases.get(dim, {}).items()})
-        for dim, spec in cfg.get("dims", {}).items()
+        for dim, spec in {**cfg.get("dims", {}), **(extra or {})}.items()
     }
 
 
@@ -585,16 +593,22 @@ def recompute_table(cfg: dict[str, Any], sheets: list[Sheet], ctx: Context, info
         raise ReconcileError("Ingen period / no period: use --month")
     rows: list[dict[str, Any]] = []
     distinct: dict[tuple[str, str, str], dict[str, Any]] = {}
+    period_regex = cfg.get("period", {}).get("regex")
     for record in records:
         if period_column:
-            d = parse_date(record.get(period_column))
+            raw = record.get(period_column)
+            if period_regex and not is_blank(raw):
+                # The date inside a longer text, e.g. the start of "2026-01-01 - 2026-01-31".
+                found = re.search(period_regex, label(raw))
+                raw = found.group(1) if found else raw
+            d = parse_date(raw)
             if d is None:
                 raise ReconcileError(f"Datum saknas / date missing in row: {record}")
             month = month_of(d)
         else:
             month = fixed
-        dims = dims_key(record_dims(cfg, record))
         for metric in cfg["metrics"]:
+            dims = dims_key(record_dims(cfg, record, metric.get("dims")))
             if "count_distinct" in metric:
                 s = distinct.setdefault((metric["key"], company, month), {"groups": {}, "ids": {}})
                 s["groups"].setdefault(dims, None)
