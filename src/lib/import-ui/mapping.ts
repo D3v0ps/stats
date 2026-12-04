@@ -21,6 +21,7 @@ import {
   type Step,
   type TemplateConfig,
 } from "@/lib/contracts";
+import { isParticipantIdHeader } from "@/lib/core/pnr";
 import { STEP_LABELS } from "@/lib/ingest/pipeline/util";
 import { isSafeColumnName } from "@/lib/ingest/working";
 import { renameInSteps, stepInputs, stepOutputs, stepRemoves, stepsReference } from "./steps";
@@ -131,6 +132,14 @@ export function measureMetrics(catalog: MappingCatalog, datasetKey: string | nul
   return catalog.metrics.filter(
     (m) => m.datasetKey === datasetKey && (m.kind === "sum" || m.kind === "snapshot"),
   );
+}
+
+/**
+ * Metrics "Räkna unika" can count into: snapshots only. A month's distinct count added up
+ * over months counts everyone once per month they appear.
+ */
+export function distinctCounterMetrics(catalog: MappingCatalog, datasetKey: string | null) {
+  return measureMetrics(catalog, datasetKey).filter((m) => m.kind === "snapshot");
 }
 
 /**
@@ -456,6 +465,22 @@ export function validateMapping(state: MappingState, catalog: MappingCatalog): M
     }
   }
 
+  // AF participants are counts only: their id (or anything a step makes from it) is never a
+  // value to group on, whatever usage the column was given. As a table's counted id it is
+  // checked with the counter below.
+  for (const s of state.sources.filter(isKept)) {
+    if (!isParticipantIdHeader(s.header)) continue;
+    if (dataset.kind === "table" && state.fields[s.rename]?.usage === "case_key") continue;
+    for (const column of [s.rename, ...columnsFedBy(state.tools, s.rename)]) {
+      if (!columns.includes(column) || state.fields[column]?.usage !== "dimension") continue;
+      block(
+        column === s.rename
+          ? `”${s.header}” är deltagarens id: det kan bara räknas med ”Räkna unika”, aldrig grupperas på.`
+          : `Kolumnen ”${column}” bygger på deltagarens id ”${s.header}” och kan inte grupperas på: id räknas men sparas aldrig.`,
+      );
+    }
+  }
+
   if (dataset.kind === "table") {
     const usedMetrics = new Map<string, string>();
     let measures = 0;
@@ -480,6 +505,12 @@ export function validateMapping(state: MappingState, catalog: MappingCatalog): M
       if (usedMetrics.has(c.metricKey))
         block(`Samma mått används både för en kolumn och för ”${tool}”.`);
       if (c.kind !== "count_distinct") continue;
+      const kind = catalog.metrics.find((m) => m.key === c.metricKey)?.kind;
+      if (kind !== undefined && kind !== "snapshot") {
+        block(
+          `”Räkna unika” räknar per månad och kan inte läggas ihop över månader: välj ett mått av typen ögonblicksbild i stället för ${metricName(c.metricKey)}.`,
+        );
+      }
       if (!columns.includes(c.column)) {
         block(`”Räkna unika” använder kolumnen ”${c.column}”, som inte finns.`);
       } else if (state.fields[c.column]?.usage !== "case_key") {

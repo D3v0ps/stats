@@ -243,6 +243,18 @@ const ORG_QUALIFIER =
 const NON_PERSONAL_ID =
   /(?:anställnings ?-?id|anställningsnummer|anst\.? ?nr|(?:^|[^\p{L}])gen(?:[- ]?(?:nummer|nr))?(?:$|[^\p{L}])|referens|ref ?nr|^id$|konsult ?-?id|deltagar ?-?id|kundnummer|uppdragsnummer)/u;
 
+// The AF participant's own id (the participant subset of NON_PERSONAL_ID).
+const PARTICIPANT_ID =
+  /(?:genomförande ?-?(?:referens|nummer|nr|id)|deltagar ?-?(?:id|nummer|nr|referens)|(?:^|[^\p{L}])gen(?:[- ]?(?:nummer|nr))?(?:$|[^\p{L}]))/u;
+
+/**
+ * A header naming the AF participant's id (Genomförandereferens, Deltagar-id, GEN-nummer).
+ * Participants are counts only: the id may be counted ("Räkna unika") but never stored.
+ */
+export function isParticipantIdHeader(header: string): boolean {
+  return PARTICIPANT_ID.test(normalizeHeader(header));
+}
+
 // Words in headers under which personal names commonly appear without saying "namn"
 // ("Konsult", "Ansvarig coach", "Leveransansvarig", "Kontaktperson").
 const PERSON_HINT =

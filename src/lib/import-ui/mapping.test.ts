@@ -7,6 +7,7 @@ import {
   addStep,
   companyChoice,
   defaultCaseMetrics,
+  distinctCounterMetrics,
   fromTemplateConfig,
   hasBlockingProblems,
   headerRowFromInput,
@@ -141,6 +142,30 @@ describe("edits", () => {
     expect(s.tools).toEqual([{ op: "clean", column: "tid", as: "hours" }]);
     expect(s.order).toEqual(["tid", "kund"]);
     expect(toolOutput(s).columns).toContain("tid");
+  });
+
+  it("keeps a step that replaces its column's values in place on the renamed column", () => {
+    const inPlace: Step = {
+      op: "classify",
+      column: "kund",
+      into: "kund",
+      rules: [{ operator: "contains", value: "acme", label: "Acme" }],
+      otherwise: "keep",
+      caseSensitive: false,
+    };
+    let s = addStep(timmar(), inPlace);
+    s = addStep(s, { op: "split", column: "datum", mode: "year_month", into: ["datum", "mån"] });
+    s = renameSource(renameSource(s, "kund", "uppdragsgivare"), "datum", "dag");
+    expect(s.tools).toEqual([
+      { ...inPlace, column: "uppdragsgivare", into: "uppdragsgivare" },
+      { op: "split", column: "dag", mode: "year_month", into: ["dag", "mån"] },
+    ]);
+    // The categories stay in the column the mapping follows; no stray column appears.
+    expect(toolOutput(s).columns).not.toContain("kund");
+    expect(s.fields.uppdragsgivare?.dimensionKey).toBe("kund");
+    // A classify into a new column keeps that name.
+    const copy = renameSource(addStep(timmar(), { ...inPlace, into: "grupp" }), "kund", "k");
+    expect(copy.tools).toEqual([{ ...inPlace, column: "k", into: "grupp" }]);
   });
 
   it("moves single-use usages to the new column", () => {
@@ -472,6 +497,88 @@ describe("distinct counter (Räkna unika)", () => {
     expect(messages(s)).toContain(
       "Kolumnen ”kopia” bygger på id-kolumnen ”referens” och kan inte grupperas på: id räknas men sparas aldrig.",
     );
+  });
+
+  it("counts unique ids only into a snapshot metric", () => {
+    const into = (metricKey: string) =>
+      addCounter(
+        initialMapping(ORDER_SOURCES, ORDER_SUGGESTIONS, {
+          datasetKey: "wb_ordrar",
+          templateName: "Fakturor",
+          catalog: SEED_CATALOG,
+        }),
+        { ...COUNTER, metricKey },
+      );
+    const snapshot = validateMapping(into("fakturerade_deltagare"), SEED_CATALOG);
+    expect(hasBlockingProblems(snapshot)).toBe(false);
+
+    // A distinct count stored as a sum would be added up over months.
+    let sick = initialMapping(
+      [src("konsult_id"), src("datum", { inferredType: "date" }), src("timmar")],
+      [],
+      { datasetKey: "ip_franvaro", templateName: "Sjuk", catalog: SEED_CATALOG },
+    );
+    sick = setPeriodColumn(sick, "datum");
+    sick = addCounter(sick, {
+      kind: "count_distinct",
+      metricKey: "sjukpass",
+      column: "konsult_id",
+    });
+    const problems = validateMapping(sick, SEED_CATALOG);
+    expect(problems).toContainEqual({
+      message:
+        "”Räkna unika” räknar per månad och kan inte läggas ihop över månader: välj ett mått av typen ögonblicksbild i stället för Sjukpass.",
+      blocking: true,
+    });
+    expect(distinctCounterMetrics(SEED_CATALOG, "wb_ordrar").map((m) => m.key)).toEqual([
+      "fakturerade_deltagare",
+    ]);
+    expect(distinctCounterMetrics(SEED_CATALOG, "ip_franvaro")).toEqual([]);
+  });
+
+  it("never groups on a participant id, whatever usage it is given", () => {
+    const sources = [
+      src("genomförandereferens", { header: "Genomförandereferens" }),
+      ...ORDER_SOURCES.slice(1),
+    ];
+    const suggestions = ORDER_SUGGESTIONS.map((m) =>
+      m.column === "referens" ? { ...m, column: "genomförandereferens" } : m,
+    );
+    const base = initialMapping(sources, suggestions, {
+      datasetKey: "wb_ordrar",
+      templateName: "Fakturor",
+      catalog: SEED_CATALOG,
+    });
+    const grouped = setField(base, "genomförandereferens", {
+      usage: "dimension",
+      dimensionKey: "ordertyp",
+    });
+    expect(validateMapping(grouped, SEED_CATALOG)).toContainEqual({
+      message:
+        "”Genomförandereferens” är deltagarens id: det kan bara räknas med ”Räkna unika”, aldrig grupperas på.",
+      blocking: true,
+    });
+    const copied = setField(
+      addStep(base, {
+        op: "classify",
+        column: "genomförandereferens",
+        into: "serie",
+        rules: [{ operator: "starts_with", value: "9", label: "Nio" }],
+        otherwise: "keep",
+        caseSensitive: false,
+      }),
+      "serie",
+      { usage: "dimension", dimensionKey: "ort" },
+    );
+    expect(validateMapping(copied, SEED_CATALOG)).toContainEqual({
+      message:
+        "Kolumnen ”serie” bygger på deltagarens id ”Genomförandereferens” och kan inte grupperas på: id räknas men sparas aldrig.",
+      blocking: true,
+    });
+    // Left out, or ignored, it is no problem.
+    expect(
+      validateMapping(base, SEED_CATALOG).some((p) => p.message.includes("deltagarens id")),
+    ).toBe(false);
   });
 
   it("offers the id usage in table reports but no other case usage", () => {

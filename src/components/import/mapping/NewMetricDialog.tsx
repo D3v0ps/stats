@@ -49,8 +49,11 @@ export function NewMetricDialog({
   const [unit, setUnit] = useState<NewMetric["unit"]>(
     request.column ? unitForColumnType(suggestedType ?? "number") : "st",
   );
-  // A distinct count per month must never be added up over months.
+  // A distinct count per month must never be added up over months, so it is a snapshot only.
   const [kind, setKind] = useState<NewMetric["kind"]>(request.distinct ? "snapshot" : "sum");
+  const kinds = request.distinct
+    ? NEW_METRIC_KINDS.filter((k) => k.kind === "snapshot")
+    : NEW_METRIC_KINDS;
   const [better, setBetter] = useState("null");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +133,7 @@ export function NewMetricDialog({
         <legend className="mb-1 text-xs font-medium tracking-[0.06em] text-antracit-300 uppercase">
           Hur räknas flera månader?
         </legend>
-        {NEW_METRIC_KINDS.map((k) => (
+        {kinds.map((k) => (
           <label
             key={k.kind}
             className="flex items-start gap-2 rounded-lg border border-border p-3 text-sm has-checked:border-bla has-checked:bg-bla-100"
@@ -149,6 +152,12 @@ export function NewMetricDialog({
             </span>
           </label>
         ))}
+        {request.distinct ? (
+          <p className="text-sm text-muted-foreground">
+            ”Räkna unika” räknar per månad, så samma id räknas igen nästa månad. Därför läggs
+            månaderna aldrig ihop.
+          </p>
+        ) : null}
       </fieldset>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-xs font-medium tracking-[0.06em] text-antracit-300 uppercase">

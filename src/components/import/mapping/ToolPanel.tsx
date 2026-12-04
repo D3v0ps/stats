@@ -26,6 +26,7 @@ import {
   addCounter,
   addStep,
   datasetKind,
+  distinctCounterMetrics,
   measureMetrics,
   removeCounter,
   removeStep,
@@ -661,7 +662,7 @@ function ToolDialog({
       break;
     }
     case "count_distinct": {
-      const options = measureMetrics(catalog, state.datasetKey).map((m) => ({
+      const options = distinctCounterMetrics(catalog, state.datasetKey).map((m) => ({
         value: m.key,
         label: m.name,
       }));

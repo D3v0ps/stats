@@ -79,6 +79,15 @@ export function renameInStep(step: Step, from: string, to: string): Step {
       return { ...step, order: step.order.map(r) };
     case "constant":
       return step;
+    // In place (into is the column itself), the output follows the rename too.
+    case "classify":
+      return step.column === from
+        ? { ...step, column: to, into: step.into === from ? to : step.into }
+        : step;
+    case "split":
+      return step.column === from
+        ? { ...step, column: to, into: step.into.map((c) => (c === from ? to : c)) }
+        : step;
     default:
       return step.column === from ? { ...step, column: to } : step;
   }

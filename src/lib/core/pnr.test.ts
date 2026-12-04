@@ -5,6 +5,7 @@ import {
   containsPersonnummer,
   detectPersonalColumn,
   isOrgNr,
+  isParticipantIdHeader,
   isPersonnummer,
   luhnValid,
   redactPersonnummer,
@@ -317,6 +318,31 @@ describe("personnummer that lost their leading zero in Excel", () => {
     expect(columnContainsPersonnummer(["1", "2", "3", "4", PNR])).toBe(true);
     expect(columnContainsPersonnummer(["1001", "1002", 46295])).toBe(false);
     expect(columnContainsPersonnummer([])).toBe(false);
+  });
+});
+
+describe("isParticipantIdHeader", () => {
+  it("names the AF participant's id headers and nothing else", () => {
+    for (const h of [
+      "Genomförandereferens",
+      "Deltagar-id",
+      "Deltagar ID",
+      "GEN-nummer",
+      "GEN nr",
+      "Gen",
+    ]) {
+      expect(isParticipantIdHeader(h), h).toBe(true);
+    }
+    for (const h of [
+      "Fakturanummer",
+      "Ordernummer",
+      "Referens",
+      "Konsult_Id",
+      "Deltagare",
+      "Generell",
+    ]) {
+      expect(isParticipantIdHeader(h), h).toBe(false);
+    }
   });
 });
 
