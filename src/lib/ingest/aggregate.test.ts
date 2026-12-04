@@ -328,6 +328,36 @@ describe("aggregateTable – period and company", () => {
       [6, 'Okänt bolag "Okänt AB"'],
       [7, "Bolag saknas"],
     ]);
+    expect(r.lost).toEqual([
+      { detail: "Bolag saknas", rows: 1 },
+      { detail: 'Okänt bolag "Okänt AB"', rows: 1 },
+    ]);
+  });
+
+  it("counts skipped rows that carried numbers per reason, not empty or zero rows", () => {
+    const cfg = config({
+      columns: [...measureOnly, { column: "datum", type: "date", usage: "period" }],
+    });
+    const r = aggregateTable(
+      table(
+        ["datum", "v"],
+        [
+          ["2026 -- 4", "1 200,50"],
+          ["2026 -- 4", 3],
+          ["2026 -- 4", 0],
+          [null, null],
+          ["Summa", " "],
+          [null, 7],
+          ["2026-09-01", 1],
+        ],
+      ),
+      cfg,
+      noChoices,
+    );
+    expect(r.lost).toEqual([
+      { detail: 'Ogiltigt datum "2026 -- 4"', rows: 2 },
+      { detail: "Datum/period saknas", rows: 1 },
+    ]);
   });
 
   it("uses the chosen company for per-upload companies", () => {

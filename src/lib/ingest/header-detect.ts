@@ -17,7 +17,8 @@ import {
   cellNumber,
   cellText,
   classifyCell,
-  columnLetter,
+  formatDecimals,
+  placeholderHeader,
   shownDecimals,
   type CellClass,
 } from "./cells";
@@ -42,8 +43,14 @@ const PAGE_RE = /(?:^|\s)(?:sida|page)\s+\d+\s*(?:av|of|\/)\s*\d+(?=\s|$)|^(?:si
 const SUM_WORD = /^(?:total|sum)(?=$|[\s:.,\-–(])/i;
 /** Skip detail for a sum row recognised by its numbers alone. */
 export const SUM_OF_ROWS_DETAIL = "Summa av raderna ovan";
+/** Skip detail start for a subtotal whose listed columns (", "-separated) differ from its rows. */
+export const SUM_MISMATCH_PREFIX = "Delsumma som avviker för ";
 /** Most "Total …" rows checked against the rows above (bounds the work on odd files). */
 const MAX_SUM_CHECKS = 20;
+/** Most unlabeled numbers-only rows checked (a year of weekly blocks fits). */
+const MAX_UNLABELED_SUM_CHECKS = 100;
+/** A subtotal column within 20 % of its rows' sum is a sum that is off, not a ratio. */
+const NEAR_MISS = 0.2;
 
 // ---- Grid helpers -----------------------------------------------------------
 
@@ -102,19 +109,26 @@ function rowNorms(row: RawCell[] | undefined): Map<number, string> {
 }
 
 /**
- * A repeated header matches >= 80 % of the header cells. Bails out as soon as
- * too many cells differ, so ordinary data rows cost one or two comparisons.
+ * A repeated header matches >= 80 % of the header cells, or >= 50 % when the row holds no
+ * numbers or dates: stacked month blocks re-word their headers ("Koncern (Kund)",
+ * "Intäkt"). Bails out as soon as too many cells differ, so ordinary data rows cost one or
+ * two comparisons.
  */
 function repeatsRow(row: RawCell[], ref: Map<number, string>): boolean {
   if (ref.size === 0) return false;
-  const needed = ref.size === 1 ? 1 : Math.max(2, Math.ceil(ref.size * 0.8));
-  const allowedMisses = ref.size - needed;
+  const strict = ref.size === 1 ? 1 : Math.max(2, Math.ceil(ref.size * 0.8));
+  const loose = ref.size === 1 ? 1 : Math.max(2, Math.ceil(ref.size * 0.5));
+  const allowedMisses = ref.size - loose;
   let misses = 0;
   for (const [c, norm] of ref) {
     const same = norm !== "" && normalizeHeader(cellText(row[c])) === norm;
     if (!same && ++misses > allowedMisses) return false;
   }
-  return true;
+  if (ref.size - misses >= strict) return true;
+  return nonEmptyCols(row).every((c) => {
+    const kind = classifyCell(row[c]);
+    return kind !== "number" && kind !== "date";
+  });
 }
 
 /** Sum rows and footer lines: they neither confirm nor contradict a header above them. */
@@ -252,13 +266,23 @@ function findLast<T>(list: T[], before: number, test: (x: T) => boolean): number
 }
 
 /**
- * Sum rows without a plain sum word: a "Total MBAB" subtotal, or an unlabeled
- * grand total under the last data row. Such a row only counts as a sum row
- * when every number in it equals the column sums of at least two data rows
- * above it (since the previous sum row, or all of them) and it carries nothing
- * else, so a customer named "Total Bygg AB" or an ordinary last row is kept.
+ * Sum rows without a plain sum word, checked against the data rows above them: since the
+ * previous sum row, since the block's (repeated) header, the run of rows directly above,
+ * and for the last data row all of them.
+ * - A "Total MBAB" row counts when every number in it equals those column sums, so a
+ *   customer named "Total Bygg AB" is kept.
+ * - An unlabeled numbers-only row (empty where the data rows have labels) counts when at
+ *   least half of its numbers do, or at least two do and the rest are near misses or far
+ *   off: subtotals of stacked month blocks also hold ratios (TB %, Faktor) that are not
+ *   sums. Columns that miss by a little are named in the detail (SUM_MISMATCH_PREFIX), as
+ *   the file's own subtotal disagrees with its rows.
  */
-function markComputedSumRows(grid: RawCell[][], pending: PendingRow[]): void {
+function markComputedSumRows(
+  grid: RawCell[][],
+  pending: PendingRow[],
+  medianWidth: number,
+  headerOf: (c: number) => string,
+): void {
   const cache = new Map<number, Map<number, number | null>>();
   const num = (r: number, c: number): number | null => {
     let row = cache.get(r);
@@ -268,70 +292,111 @@ function markComputedSumRows(grid: RawCell[][], pending: PendingRow[]): void {
   };
   const isData = (p: PendingRow) => !p.reason;
 
-  /** Each listed cell of row i equals its column's sum over the data rows in [from, i). */
-  const equalsSum = (i: number, from: number, cols: number[]): boolean => {
+  /**
+   * Columns of row i that equal their sum over the data rows in [from, i): `matched`
+   * (non-zero), `zeros` (0 = 0, which proves nothing) and the near misses.
+   */
+  const compare = (i: number, from: number, cols: number[], stopAtMiss: boolean) => {
     const r = pending[i]!.r;
     const rows: number[] = [];
     for (let k = from; k < i; k++) if (isData(pending[k]!)) rows.push(pending[k]!.r);
-    if (rows.length < 2) return false;
+    const out = { matched: 0, zeros: 0, near: [] as number[] };
+    if (rows.length < 2) return out;
     // Column by column, so an ordinary row is usually rejected after one column.
-    return cols.every((c) => {
+    for (const c of cols) {
       let sum = 0;
       for (const rr of rows) sum += num(rr, c) ?? 0;
       const shown = num(r, c)!;
-      if (closeTo(sum, shown, 0, rows.length)) return true;
       let decimals = shownDecimals(grid[r]?.[c]);
       for (const rr of rows) decimals = Math.max(decimals, shownDecimals(grid[rr]?.[c]));
-      return closeTo(sum, shown, decimals, rows.length);
-    });
+      // A typed-in subtotal is only as exact as its number format shows.
+      const formatted = formatDecimals(grid[r]?.[c]);
+      if (
+        closeTo(sum, shown, 0, rows.length) ||
+        closeTo(sum, shown, decimals, rows.length) ||
+        (formatted !== null && Math.abs(sum - shown) <= 0.5 * 10 ** -formatted)
+      ) {
+        if (shown === 0) out.zeros++;
+        else out.matched++;
+      } else if (stopAtMiss) {
+        return out;
+      } else if (Math.abs(sum - shown) <= NEAR_MISS * Math.max(Math.abs(sum), Math.abs(shown))) {
+        out.near.push(c);
+      }
+    }
+    return out;
   };
-  const segmentStart = (i: number) => findLast(pending, i, (p) => p.reason === "sum_row") + 1;
-  /** The sum of its segment, or (for the last data row) of all data rows. */
-  const equalsAnySum = (i: number, cols: number[], isLast: boolean): boolean => {
-    const from = segmentStart(i);
-    return equalsSum(i, from, cols) || (isLast && from > 0 && equalsSum(i, 0, cols));
+  const segmentStarts = (i: number, isLast: boolean): number[] => {
+    const afterSum = findLast(pending, i, (p) => p.reason === "sum_row") + 1;
+    const afterHeader =
+      findLast(pending, i, (p) => p.reason === "sum_row" || p.reason === "repeated_header") + 1;
+    let k = i - 1;
+    while (k >= 0 && pending[k]!.reason === "empty") k--;
+    while (k >= 0 && isData(pending[k]!)) k--;
+    const starts = [afterSum, afterHeader, k + 1];
+    if (isLast) starts.push(0);
+    return [...new Set(starts)];
+  };
+  const labelColsAbove = (i: number): Set<number> => {
+    const labelCols = new Set<number>();
+    for (let k = i - 1, seen = 0; k >= 0 && seen < LOOKAHEAD_ROWS * 2; k--) {
+      const p = pending[k]!;
+      if (!isData(p)) continue;
+      seen++;
+      for (const c of nonEmptyCols(grid[p.r])) {
+        const cell = grid[p.r]![c];
+        const kind = classifyCell(cell);
+        if (kind === "date" || (kind === "text" && /^\p{L}/u.test(cellText(cell))))
+          labelCols.add(c);
+      }
+    }
+    return labelCols;
   };
   const last = findLast(pending, pending.length, isData);
 
-  // "Total …" / "Sum …" rows: the label plus numbers only.
-  let checks = 0;
+  let labeledChecks = 0;
+  let unlabeledChecks = 0;
   pending.forEach((p, i) => {
-    if (!isData(p) || checks >= MAX_SUM_CHECKS) return;
+    if (!isData(p)) return;
     const row = grid[p.r] ?? [];
     const cols = nonEmptyCols(row);
     const first = firstText(row, cols);
-    if (first === null || !SUM_WORD.test(first)) return;
-    const numeric = cols.filter((c) => num(p.r, c) !== null);
-    if (numeric.length === 0 || numeric.length < cols.length - 1) return;
-    checks++;
-    if (equalsAnySum(i, numeric, i === last)) {
-      p.reason = "sum_row";
-      p.detail = first;
+    if (first !== null) {
+      // "Total …" / "Sum …" rows: the label plus numbers only.
+      if (!SUM_WORD.test(first) || labeledChecks >= MAX_SUM_CHECKS) return;
+      const numeric = cols.filter((c) => num(p.r, c) !== null);
+      if (numeric.length === 0 || numeric.length < cols.length - 1) return;
+      labeledChecks++;
+      const all = segmentStarts(i, i === last).some((from) => {
+        const m = compare(i, from, numeric, true);
+        return m.matched + m.zeros === numeric.length;
+      });
+      if (all) {
+        p.reason = "sum_row";
+        p.detail = first;
+      }
+      return;
     }
+    // Unlabeled: narrower than the data rows (their labels are missing), or the last row.
+    if (cols.length === 0 || (p.width >= medianWidth && i !== last)) return;
+    if (unlabeledChecks >= MAX_UNLABELED_SUM_CHECKS) return;
+    if (!cols.every((c) => num(p.r, c) !== null)) return;
+    unlabeledChecks++;
+    const labelCols = labelColsAbove(i);
+    if (labelCols.size === 0 || cols.some((c) => labelCols.has(c))) return;
+    const best = segmentStarts(i, i === last)
+      .map((from) => compare(i, from, cols, false))
+      .sort((a, b) => b.matched - a.matched || a.near.length - b.near.length)[0];
+    // Half of the numbers, or two that are sums when the rest are near misses and ratios.
+    const half = best !== undefined && best.matched * 2 >= cols.length - best.zeros;
+    const mostSums = best !== undefined && best.matched >= Math.max(2, best.near.length);
+    if (!best || best.matched === 0 || !(half || mostSums)) return;
+    p.reason = "sum_row";
+    p.detail =
+      best.near.length > 0
+        ? `${SUM_MISMATCH_PREFIX}${best.near.map(headerOf).join(", ")}`
+        : SUM_OF_ROWS_DETAIL;
   });
-
-  // An unlabeled last row: numbers only, empty where the data rows have labels.
-  if (last < 0 || pending[last]!.reason) return;
-  const r = pending[last]!.r;
-  const row = grid[r] ?? [];
-  const cols = nonEmptyCols(row);
-  if (cols.length === 0 || !cols.every((c) => num(r, c) !== null)) return;
-  const labelCols = new Set<number>();
-  for (let k = last - 1, seen = 0; k >= 0 && seen < LOOKAHEAD_ROWS * 2; k--) {
-    const p = pending[k]!;
-    if (!isData(p)) continue;
-    seen++;
-    for (const c of nonEmptyCols(grid[p.r])) {
-      const cell = grid[p.r]![c];
-      const kind = classifyCell(cell);
-      if (kind === "date" || (kind === "text" && /^\p{L}/u.test(cellText(cell)))) labelCols.add(c);
-    }
-  }
-  if (labelCols.size === 0 || cols.some((c) => labelCols.has(c))) return;
-  if (equalsAnySum(last, cols, true)) {
-    pending[last]!.reason = "sum_row";
-    pending[last]!.detail = SUM_OF_ROWS_DETAIL;
-  }
 }
 
 // ---- Table building -----------------------------------------------------------
@@ -424,7 +489,7 @@ function buildTable(
     p.detail = cellText(row[cols[0]!]);
   }
 
-  markComputedSumRows(grid, pending);
+  markComputedSumRows(grid, pending, median, (c) => headerTexts(c) || placeholderHeader(c));
 
   for (const p of pending) {
     if (p.reason) continue;
@@ -432,7 +497,7 @@ function buildTable(
   }
   const columnsIdx = [...dataCols].sort((a, b) => a - b);
   const columns: DetectedColumn[] = columnsIdx.map((index) => {
-    const header = headerTexts(index) || `Kolumn ${columnLetter(index)}`;
+    const header = headerTexts(index) || placeholderHeader(index);
     return { index, header, normalized: normalizeHeader(header) };
   });
 

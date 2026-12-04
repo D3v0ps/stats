@@ -139,9 +139,30 @@ describe("month options and spans", () => {
 
   it("formats spans", () => {
     expect(formatMonthSpan(["2026-09"])).toBe("sep 2026");
-    expect(formatMonthSpan(["2026-09", "2026-01", "2026-05"])).toBe("jan–sep 2026");
-    expect(formatMonthSpan(["2025-11", "2026-02"])).toBe("nov 2025 – feb 2026");
+    expect(formatMonthSpan(["2026-01", "2026-02", "2026-03"])).toBe("jan–mar 2026");
+    expect(formatMonthSpan(["2025-11", "2025-12", "2026-01", "2026-02"])).toBe(
+      "nov 2025 – feb 2026",
+    );
     expect(formatMonthSpan([])).toBe("");
+  });
+
+  it("names the months missing inside a span", () => {
+    const janToOct = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10"];
+    const withoutApril = janToOct.filter((m) => m !== "04").map((m) => `2026-${m}`);
+    expect(formatMonthSpan(withoutApril)).toBe("jan–okt 2026 (saknar apr)");
+    expect(formatMonthSpan(["2026-09", "2026-01", "2026-05"])).toBe(
+      "jan–sep 2026 (saknar feb–apr, jun–aug)",
+    );
+    expect(formatMonthSpan(["2025-11", "2026-02"])).toBe(
+      "nov 2025 – feb 2026 (saknar dec 2025 – jan 2026)",
+    );
+    expect(formatMonthSpan(["2025-10", "2025-12", "2026-02"])).toBe(
+      "okt 2025 – feb 2026 (saknar nov 2025, jan 2026)",
+    );
+    // Scattered late months are counted, not listed.
+    expect(formatMonthSpan(["2023-11", "2024-06", "2025-03", "2026-01", "2026-03"])).toBe(
+      "nov 2023 – mar 2026 (saknar 24 månader)",
+    );
   });
 
   it("gives today's date in Stockholm", () => {

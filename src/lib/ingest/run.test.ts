@@ -550,6 +550,73 @@ describe("runTemplate – other inputs", () => {
   });
 });
 
+describe("runTemplate – stacked month blocks", () => {
+  const header = ["Kund", "År/månad", "Timmar", "Inkomst", "Lön", "TB 1 (%)", "Faktor"];
+  const bytes = xlsxBytes([
+    {
+      name: "2024 ",
+      rows: [
+        header,
+        ["Kundbolag Alfa AB", "2024-01", 100, 50000, 30000, 10, 1.67],
+        ["Kundbolag Beta AB", "2024-01", 50, 20000, 12000, 8, 1.67],
+        [],
+        [null, null, 150, 70000, 42000, 9.5, 1.67],
+        [],
+        ["Koncern (Kund)", "År/månad", "Timmar", "Intäkt", "Lön", "TB", "Faktor"],
+        ["Kundbolag Alfa AB", "2024 - 2", 90, 45000, 27000, 11, 1.67],
+        ["Kundbolag Beta AB", "2024 - 2", 20, 8000, 4800, 9, 1.67],
+        // A month typed so it cannot be read: its numbers must not vanish quietly.
+        ["Kundbolag Gamma AB", "2024 -- 2", 5, 2000, 1200, 10, 1.67],
+        [],
+        [null, null, 115, 55000, 34234.56, 10, 1.65],
+        [],
+        header,
+        ["Kundbolag Alfa AB", "2024-03", 80, 40000, 24000, 10, 1.67],
+        ["Kundbolag Beta AB", "2024-03", 30, 12000, 7200, 9, 1.67],
+        [null, null, 110, 52000, 31200, 9.5, 1.67],
+      ],
+    },
+  ]);
+  const template: ImportTemplate = ImportTemplateSchema.parse({
+    datasetKey: "ip_timmar",
+    name: "Månadsavstämning",
+    headerSignature: ["kund", "år/månad", "timmar", "inkomst", "lön", "tb 1 (%)", "faktor"],
+    config: {
+      kind: "table",
+      columns: [
+        { column: "kund", type: "text", usage: "dimension", dimensionKey: "kund" },
+        { column: "år/månad", type: "date", usage: "period" },
+        { column: "timmar", type: "hours", usage: "measure", metricKey: "timmar" },
+        ...["inkomst", "lön", "tb 1 (%)", "faktor"].map((column) => ({
+          column,
+          type: "number",
+          usage: "ignore",
+        })),
+      ],
+      period: { kind: "column", column: "år/månad" },
+      company: { kind: "fixed", company: "MBAB" },
+    },
+  });
+
+  it("reads every block once and warns about lost numbers and an odd subtotal", async () => {
+    const r = await runTemplate(
+      readWorkbook(bytes, "manadsavstamning.xlsx"),
+      template,
+      {},
+      { aliases: {}, fileSha256: "0".repeat(64), fileSize: bytes.length },
+    );
+    expect(r.totals).toEqual([
+      { metricKey: "timmar", company: "MBAB", month: "2024-01", value: 150 },
+      { metricKey: "timmar", company: "MBAB", month: "2024-02", value: 110 },
+      { metricKey: "timmar", company: "MBAB", month: "2024-03", value: 110 },
+    ]);
+    expect(r.report.warnings).toEqual([
+      '1 rad med siffror kunde inte läsas: Ogiltigt datum "2024 -- 2" (1).',
+      "Delsumman på rad 12 avviker från raderna ovanför för Lön.",
+    ]);
+  });
+});
+
 describe("loadTable and factsContentHash", () => {
   it("loads the hinted sheet and builds the working table", () => {
     const wb = readWorkbook(timmarFile(ROWS), "x.xlsx");

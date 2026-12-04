@@ -16,7 +16,7 @@ import { normalizeValue } from "@/lib/core/normalize";
 import { detectDecimalSeparator, parseNumberSv, type NumberKind } from "@/lib/core/num-sv";
 import { columnContainsPersonnummer } from "@/lib/core/pnr";
 import { companyResolver, globalIssue, periodResolver } from "./row-context";
-import { valueText, type WorkingTable } from "./working";
+import { valueText, type WorkingRow, type WorkingTable } from "./working";
 
 /** Label used for an empty dimension cell (an empty label is not allowed). */
 export const MISSING_LABEL = "(saknas)";
@@ -38,6 +38,11 @@ export interface AggregateResult {
   skipped: SkippedRow[];
   /** Source rows that contributed to at least one fact (counted once after unpivot). */
   rowsUsed: number;
+  /**
+   * Rows skipped for their period or company although a measure held a number, per skip
+   * detail (most rows first): numbers that silently vanish from the upload otherwise.
+   */
+  lost: { detail: string; rows: number }[];
 }
 
 export interface AggregateOptions {
@@ -248,7 +253,7 @@ export function aggregateTable(
   const monthOf = periodResolver(config.period, table, choices.month, issues);
   if (!companyOf || !monthOf) {
     for (const row of table.rows) skip(row.sourceRow, "Bolag eller månad saknas");
-    return { facts: [], issues, skipped, rowsUsed: 0 };
+    return { facts: [], issues, skipped, rowsUsed: 0, lost: [] };
   }
 
   const hints = new Map(
@@ -281,6 +286,22 @@ export function aggregateTable(
     acc.rows.add(sourceRow);
   };
 
+  const lostRows = new Map<string, Set<number>>();
+  const skipLost = (row: WorkingRow, detail: string) => {
+    skip(row.sourceRow, detail);
+    const hasNumber = measures.some((m) => {
+      const v = row.values[m.column];
+      if (typeof v === "number") return Number.isFinite(v) && v !== 0;
+      if (typeof v !== "string") return false;
+      const r = parseNumberSv(v, KIND_BY_TYPE[m.type], { decimalSeparator: hints.get(m.column) });
+      return r.ok && r.value !== null && r.value !== 0;
+    });
+    if (!hasNumber) return;
+    const rows = lostRows.get(detail) ?? new Set<number>();
+    rows.add(row.sourceRow);
+    lostRows.set(detail, rows);
+  };
+
   // Sorted once so every fact's dims object has the same key order.
   const dimsInOrder = [...dimensions].sort((a, b) =>
     compareStrings(a.dimensionKey!, b.dimensionKey!),
@@ -289,12 +310,12 @@ export function aggregateTable(
   for (const row of table.rows) {
     const month = monthOf(row);
     if (!month.ok) {
-      skip(row.sourceRow, month.detail);
+      skipLost(row, month.detail);
       continue;
     }
     const company = companyOf(row);
     if (!company.ok) {
-      skip(row.sourceRow, company.detail);
+      skipLost(row, company.detail);
       continue;
     }
 
@@ -361,5 +382,8 @@ export function aggregateTable(
     signed.facts.length === aggregated.length
       ? usedRows.size
       : new Set(signed.facts.flatMap((f) => f.sourceRows)).size;
-  return { facts: sortFacts(signed.facts), issues, skipped, rowsUsed };
+  const lost = [...lostRows.entries()]
+    .map(([detail, rows]) => ({ detail, rows: rows.size }))
+    .sort((a, b) => b.rows - a.rows || compareStrings(a.detail, b.detail));
+  return { facts: sortFacts(signed.facts), issues, skipped, rowsUsed, lost };
 }

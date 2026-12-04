@@ -467,4 +467,77 @@ describe("detectTable – sum rows recognised by their numbers", () => {
     ]);
     expect(detectTable(sheet).rows.map((r) => r.sourceRow)).toEqual([2, 3, 4]);
   });
+
+  it("does not take a row of zeros for the sum of zeros", () => {
+    const sheet = rawSheet([
+      ["Kund", "Timmar", "Belopp"],
+      ["Acme", 0, 100],
+      ["Beta", 0, 200],
+      ["", 0, 5],
+      ["Gamma", 1, 1],
+    ]);
+    expect(detectTable(sheet).rows.map((r) => r.sourceRow)).toEqual([2, 3, 4, 5]);
+  });
+});
+
+describe("detectTable – stacked month blocks", () => {
+  // Three months stacked on one sheet, as in a hand-built monthly reconciliation: each
+  // block has a (sometimes re-worded) header, an unlabeled subtotal and blank rows.
+  const blocks = rawSheet([
+    ["Kund", "År/månad", "Timmar", "Inkomst", "Lön", "TB 1 (%)", "Faktor"],
+    ["Kundbolag Alfa AB", "2024-01", 100, 50000, 30000, 10, 1.67],
+    ["Kundbolag Beta AB", "2024-01", 50, 20000, 12000, 8, 1.67],
+    ["Kundbolag Gamma AB", "2024-01", 10, 4000, 2500, 9, 1.6],
+    [],
+    [null, null, 160, 74000, 44500, 9.5, 1.66],
+    [],
+    [],
+    ["Koncern (Kund)", "År/månad", "Timmar", "Intäkt", "Lön", "TB", "Faktor"],
+    ["Kundbolag Alfa AB", "2024 - 2", 90, 45000, 27000, 11, 1.67],
+    ["Kundbolag Delta AB", "2024 - 2", 40, 16000, 9600, 7, 1.67],
+    ["Kundbolag Beta AB", "2024 - 2", 20, 8000, 4800, 9, 1.67],
+    [],
+    // Lön is 1 234,56 more than its rows: a cost that sits on no customer row.
+    [null, null, 150, 69000, 42634.56, 9, 1.65],
+    [],
+    ["Kund", "År/månad", "Timmar", "Inkomst", "Lön", "TB 1 (%)", "Faktor"],
+    ["Kundbolag Alfa AB", "2024-03", 80, 40000, 24000, 10, 1.67],
+    ["Kundbolag Beta AB", "2024-03", 30, 12000, 7200, 9, 1.67],
+    // The last block's subtotal, not a grand total of the sheet.
+    [null, null, 110, 52000, 31200, 9.5, 1.67],
+  ]);
+
+  it("skips every block's header and subtotal and keeps the customer rows", () => {
+    const table = detectTable(blocks);
+    expect(table.headerRows).toEqual([0]);
+    expect(table.rows.map((r) => r.sourceRow)).toEqual([2, 3, 4, 10, 11, 12, 17, 18]);
+    expect(table.skipped.filter((s) => s.reason !== "empty")).toEqual([
+      { sourceRow: 6, reason: "sum_row", detail: "Summa av raderna ovan" },
+      { sourceRow: 9, reason: "repeated_header" },
+      { sourceRow: 14, reason: "sum_row", detail: "Delsumma som avviker för Lön" },
+      { sourceRow: 16, reason: "repeated_header" },
+      { sourceRow: 19, reason: "sum_row", detail: "Summa av raderna ovan" },
+    ]);
+  });
+
+  it("keeps a text row that shares a few words with the header", () => {
+    const sheet = rawSheet([
+      ["Kund", "Status", "Typ", "Timmar"],
+      ["Acme", "Status", "Typ", 8],
+      ["Beta", "Klar", "Typ", 4],
+    ]);
+    expect(detectTable(sheet).rows.map((r) => r.sourceRow)).toEqual([2, 3]);
+  });
+});
+
+describe("detectTable – more sum rows", () => {
+  it("still requires every number of a labelled 'Total …' row to add up", () => {
+    const sheet = rawSheet([
+      ["Kund", "Timmar", "Belopp"],
+      ["Acme", 8, 100],
+      ["Beta", 7, 200],
+      ["Total Bygg AB", 15, 290],
+    ]);
+    expect(detectTable(sheet).rows.map((r) => r.sourceRow)).toEqual([2, 3, 4]);
+  });
 });

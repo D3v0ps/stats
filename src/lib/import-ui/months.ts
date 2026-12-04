@@ -3,6 +3,7 @@
 // month list offered in the period chip.
 import type { CompanyCode, IngestResult } from "@/lib/contracts";
 import { parseDateSv } from "@/lib/core/dates-sv";
+import { formatNumber } from "@/lib/core/format-sv";
 import { sha256Hex } from "@/lib/core/hash";
 import { addMonths, currentMonth, dateToMonth, formatMonthShort, isMonth } from "@/lib/core/month";
 import { factsContentHash } from "@/lib/ingest/run";
@@ -126,15 +127,45 @@ export function monthOptions(
     .map((value) => ({ value, label: formatMonthShort(value) }));
 }
 
-/** "sep 2026", "jan–sep 2026", "nov 2025 – feb 2026". */
+/** "sep 2026", "jan–sep 2026", "nov 2025 – feb 2026"; the year is left out when `sameYear`. */
+function formatRange(first: string, last: string, sameYear: boolean): string {
+  const short = (m: string) => {
+    const text = formatMonthShort(m);
+    return sameYear ? (text.split(" ")[0] ?? text) : text;
+  };
+  if (first === last) return short(first);
+  if (first.slice(0, 4) === last.slice(0, 4)) {
+    return `${formatMonthShort(first).split(" ")[0]}–${short(last)}`;
+  }
+  return `${short(first)} – ${short(last)}`;
+}
+
+/** Gaps listed by name; more gap ranges than this are counted instead. */
+const MAX_GAP_RANGES = 3;
+
+/**
+ * "sep 2026", "jan–sep 2026", "nov 2025 – feb 2026". Months missing inside the span are
+ * named ("jan–okt 2026 (saknar apr)"): a month that silently drops out of a file would
+ * otherwise read as a complete span.
+ */
 export function formatMonthSpan(months: readonly string[]): string {
   const sorted = [...new Set(months)].filter(isMonth).sort();
   const first = sorted[0];
   const last = sorted[sorted.length - 1];
   if (!first || !last) return "";
-  if (first === last) return formatMonthShort(first);
-  if (first.slice(0, 4) === last.slice(0, 4)) {
-    return `${formatMonthShort(first).split(" ")[0]}–${formatMonthShort(last)}`;
+  const span = formatRange(first, last, false);
+  const have = new Set(sorted);
+  const gaps: [string, string][] = [];
+  let missing = 0;
+  for (let m = addMonths(first, 1); m < last; m = addMonths(m, 1)) {
+    if (have.has(m)) continue;
+    missing++;
+    const open = gaps[gaps.length - 1];
+    if (open && addMonths(open[1], 1) === m) open[1] = m;
+    else gaps.push([m, m]);
   }
-  return `${formatMonthShort(first)} – ${formatMonthShort(last)}`;
+  if (gaps.length === 0) return span;
+  if (gaps.length > MAX_GAP_RANGES) return `${span} (saknar ${formatNumber(missing)} månader)`;
+  const sameYear = first.slice(0, 4) === last.slice(0, 4);
+  return `${span} (saknar ${gaps.map(([a, b]) => formatRange(a, b, sameYear)).join(", ")})`;
 }
