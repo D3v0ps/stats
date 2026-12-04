@@ -72,7 +72,7 @@ Use built-ins only (`gen_random_uuid()`, `sha256()`); no pgcrypto.
 - `account_group_ranges(id identity pk, group_key references account_groups, from_account int, to_account int, check from<=to)`
 - `settings(key text pk, value jsonb, updated_at)` – e.g. `deviation_threshold_pct` (25), `min_engine_version` (1).
 
-Seed (migrations 0009 and 0012) mirrors `src/lib/contracts/catalog.ts` exactly (datasets,
+Seed (migrations 0009, 0012 and 0013) mirrors `src/lib/contracts/catalog.ts` exactly (datasets,
 dimensions, dataset_dimensions, metrics, account groups) plus the two companies, the
 `verksamhet` values (ROM2, KROM, KVL, Karriärvägledning, Stöd och matchning, Bemanning) and one
 `kontogrupp` value per account group (code = group key, label = group name).

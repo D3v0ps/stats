@@ -126,6 +126,8 @@ describe("entity page (kundkort)", () => {
       "ort",
       "resultattyp",
       "ordertyp",
+      "niva",
+      "underleverantor",
     ]);
     // A consultant per kund (where they worked), not per frånvarotyp.
     const anna = await load("konsult", T.anna);

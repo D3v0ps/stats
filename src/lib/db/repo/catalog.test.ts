@@ -136,6 +136,9 @@ describe("catalog reads", () => {
       resultatmarginal: ["kostnadsstalle"],
       anstallningstid: ["ort"],
       resultatandel: ["verksamhet", "ort", "resultattyp"],
+      tb1: ["kund", "uppdrag", "konsult"],
+      tb_marginal: ["kund", "uppdrag", "konsult"],
+      timpris: ["kund", "uppdrag", "konsult"],
     });
   });
 

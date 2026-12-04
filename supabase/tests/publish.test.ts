@@ -602,6 +602,7 @@ describe("upload lifecycle", () => {
           "kostnader",
           "finansiella",
           "resultat",
+          "rorelseresultat",
         ]),
       );
       const intakter = rows.filter((x) => x.metric_key === "intakter");
