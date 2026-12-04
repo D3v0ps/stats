@@ -145,6 +145,31 @@ describe("planJobs", () => {
       ]);
     });
 
+    it("lets a template mapped by hand on the year sheet win over a newer built-in", () => {
+      // A template mapped by hand from this workbook keeps the year sheet as its hint; the
+      // built-ins have none. A sheet's own template ranks first whatever its age, so an old
+      // one must be deleted before the built-in runs (runbook in docs/architecture.md).
+      const builtin = t("00000000-0000-4000-8000-000000000103", sig, {
+        datasetKey: "ip_fakturering",
+        updatedAt: "2026-12-01",
+      });
+      const byHand = t("by-hand", sig, {
+        datasetKey: "ip_fakturering",
+        sheetHint: "2026 ",
+        updatedAt: "2026-11-01",
+      });
+      const chosen = (templates: RecognitionTemplate[]) =>
+        plan(templates).map((j) => [j.kind, j.kind === "new" ? null : j.template.id]);
+      expect(chosen([hours, builtin, byHand])).toEqual([
+        ["known", "by-hand"],
+        ["known", "hours"],
+      ]);
+      expect(chosen([hours, builtin])).toEqual([
+        ["known", builtin.id],
+        ["known", "hours"],
+      ]);
+    });
+
     it("does not add a changed card for another dataset next to a known one", () => {
       const sick = t("sick", ["kund", "år/månad", "frånvarotimmar", "lön"], {
         datasetKey: "ip_franvaro",

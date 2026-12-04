@@ -80,6 +80,28 @@ till arbete/studier and konsulter). A Styrelserapport created before the deploy 
 template and keeps its old slides: change those four slides in Rapporter, or delete the
 template and create the standard report again.
 
+Before the first monthly upload, look for templates mapped by hand for the same four files
+(before the built-ins existed). Recognition takes one template per dataset and ranks a
+sheet's own template (saved with that sheet as its hint, such as the Månadsavstämning's year
+sheet "2026 " or the sick report's "ReportData") above one without a hint, whatever their
+age. The built-ins for the sick report and the Månadsavstämning have no hint, so an older
+hand-mapped template would run instead, silently, with the same card. Only Workbuster's
+built-in shares its hint ("Fakturor") with a hand-mapped one, and there the newer one wins.
+In SQL Editor:
+
+```sql
+select t.id, t.name, d.key, t.sheet_hint, t.updated_at
+from public.import_templates t
+join public.datasets d on d.id = t.dataset_id
+where d.key in ('ip_franvaro', 'ip_timmar', 'ip_fakturering', 'wb_ordrar')
+  and t.id::text not like '00000000-0000-4000-8000-0000000001%';
+```
+
+Delete every template it lists in Inställningar › Importmallar ("Ta bort mall"), unless Karim
+wants one kept on purpose (then the built-in of that dataset is not used). Uploads published
+through a deleted template keep their data. `src/lib/import-ui/recognition.test.ts` documents
+the ranking ("lets a template mapped by hand on the year sheet win over a newer built-in").
+
 All tables in `public` have RLS enabled. Helper `private.is_app_user()` (SECURITY DEFINER,
 STABLE, `search_path = ''`) returns true when `auth.uid()` is in `public.app_users`.
 Policies: `to authenticated using ((select private.is_app_user()))` for select/insert/update.
