@@ -2,8 +2,8 @@ import { defineConfig, devices, type Project } from "@playwright/test";
 import { resolveLocalSupabase } from "./e2e/helpers/local-supabase";
 import { serverEnv } from "./e2e/helpers/server-env";
 
-// Pinned to @playwright/test 1.56.1 so it uses the Chromium build preinstalled in
-// the cloud environment (PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers).
+// Pinned to @playwright/test 1.63.0, the release that expects Chromium build 1243: the build
+// preinstalled in the cloud environment (PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers).
 //
 // Local only: the suite resets a database, creates a user and records failed logins, so it
 // always builds and starts the app itself against the local Supabase stack. See README
