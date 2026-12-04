@@ -377,8 +377,11 @@ function markComputedSumRows(
       }
       return;
     }
-    // Unlabeled: narrower than the data rows (their labels are missing), or the last row.
+    // Unlabeled: narrower than the data rows (their labels are missing), or the last row. Mid
+    // sheet it must also end its block (blank row, repeated header or footer next): a data row
+    // that merely lacks its label can add up by chance, and it would be dropped without a word.
     if (cols.length === 0 || (p.width >= medianWidth && i !== last)) return;
+    if (i !== last && pending[i + 1] !== undefined && isData(pending[i + 1]!)) return;
     if (unlabeledChecks >= MAX_UNLABELED_SUM_CHECKS) return;
     if (!cols.every((c) => num(p.r, c) !== null)) return;
     unlabeledChecks++;

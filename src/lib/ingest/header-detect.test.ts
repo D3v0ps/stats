@@ -512,6 +512,32 @@ describe("detectTable – sum rows recognised by their numbers", () => {
     expect(detectTable(sheet).rows.map((r) => r.sourceRow)).toEqual([2, 3, 4]);
   });
 
+  it("keeps a mid-sheet data row without a label whose number happens to be a sum", () => {
+    // Row 4 has no kund and 8 = 4 + 4, but the block goes on below it.
+    const sheet = rawSheet([
+      ["Kund", "Timmar"],
+      ["Acme", 4],
+      ["Beta", 4],
+      [null, 8],
+      ["Gamma", 3],
+      ["Delta", 5],
+    ]);
+    const table = detectTable(sheet);
+    expect(table.rows.map((r) => r.sourceRow)).toEqual([2, 3, 4, 5, 6]);
+    expect(table.skipped).toEqual([]);
+    // Followed by a blank row it ends its block and is a subtotal.
+    const block = rawSheet([
+      ["Kund", "Timmar"],
+      ["Acme", 4],
+      ["Beta", 4],
+      [null, 8],
+      [],
+      ["Gamma", 3],
+      ["Delta", 5],
+    ]);
+    expect(detectTable(block).rows.map((r) => r.sourceRow)).toEqual([2, 3, 6, 7]);
+  });
+
   it("does not take a row of zeros for the sum of zeros", () => {
     const sheet = rawSheet([
       ["Kund", "Timmar", "Belopp"],
