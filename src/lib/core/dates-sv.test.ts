@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   excelSerialToIso,
   extractMonthCandidates,
+  extractMonthRange,
   isValidYmd,
   parseDateSv,
   resultMonth,
@@ -229,6 +230,21 @@ describe("extractMonthCandidates", () => {
 
   it("does not read org numbers as months", () => {
     expect(extractMonthCandidates("Org.nr 556959-9318")).toEqual([]);
+  });
+
+  it("reads month ranges in file names and report lines", () => {
+    const range = (from: string, to: string) => ({ from, to });
+    expect(extractMonthRange("Sjuk 202601-202610.xlsx")).toEqual(range("2026-01", "2026-10"));
+    expect(extractMonthRange("Workbuster jan-okt 2026.xlsx")).toEqual(range("2026-01", "2026-10"));
+    expect(extractMonthRange("Januari – oktober 2026")).toEqual(range("2026-01", "2026-10"));
+    expect(extractMonthRange("export 20260101-20261031")).toEqual(range("2026-01", "2026-10"));
+    expect(extractMonthRange("Period: 2026-09-01 - 2026-09-30")).toEqual(
+      range("2026-09", "2026-09"),
+    );
+    expect(extractMonthRange("2025-11 – 2026-02")).toEqual(range("2025-11", "2026-02"));
+    for (const text of ["timmar_2026-09.xlsx", "Org.nr 556959-9318", "202610-202601", "jan 2026"]) {
+      expect(extractMonthRange(text), text).toBeNull();
+    }
   });
 
   it("confidence is within 0..1", () => {

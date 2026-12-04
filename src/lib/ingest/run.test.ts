@@ -801,6 +801,41 @@ describe("loadTable and factsContentHash", () => {
     expect(following.report.sheet).toBe("2026 ");
   });
 
+  it("warns when a template that books one month meets dates in several months", async () => {
+    const rows = (dates: string[]) =>
+      utf8(`Kund;Datum;Timmar\n${dates.map((d, i) => `Kund ${i};${d};8`).join("\n")}\n`);
+    const template: ImportTemplate = ImportTemplateSchema.parse({
+      datasetKey: "ip_timmar",
+      name: "Timmar per månad",
+      headerSignature: ["kund", "datum", "timmar"],
+      config: {
+        kind: "table",
+        steps: [],
+        columns: [
+          { column: "kund", type: "text", usage: "dimension", dimensionKey: "kund" },
+          { column: "datum", type: "date", usage: "ignore" },
+          { column: "timmar", type: "hours", usage: "measure", metricKey: "timmar" },
+        ],
+        period: { kind: "per_upload" },
+        company: { kind: "fixed", company: "MBAB" },
+      },
+    });
+    const run = async (dates: string[]) => {
+      const bytes = rows(dates);
+      const r = await runTemplate(
+        readWorkbook(bytes, "timmar.csv"),
+        template,
+        { month: "2026-10" },
+        { aliases: {}, fileSha256: "0".repeat(64), fileSize: bytes.length },
+      );
+      return r.report.warnings;
+    };
+    expect(await run(["2026-01-05", "2026-05-11", "2026-10-02"])).toContain(
+      "Kolumnen ”datum” har datum i flera månader (jan 2026 – okt 2026), men hela filen bokförs på okt 2026. Kontrollera att filen bara gäller en månad.",
+    );
+    expect(await run(["2026-10-01", "2026-10-15", "2026-10-30"])).toEqual([]);
+  });
+
   it("ignores source rows and order but not values or dims", async () => {
     const f = {
       metricKey: "timmar",

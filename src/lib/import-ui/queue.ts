@@ -41,6 +41,8 @@ export interface ChoiceRequirements {
 
 export interface Suggestions {
   period: PeriodSuggestion[];
+  /** The file covers several months: no month is picked for the user. */
+  severalMonths?: boolean;
   company: CompanySuggestion | null;
   asOfDate?: string;
 }
@@ -121,11 +123,16 @@ export function requiredChoices(config: TemplateConfig): ChoiceRequirements {
   };
 }
 
-/** Suggestions strong enough to pre-fill the chips (the user can always change them). */
+/**
+ * Suggestions strong enough to pre-fill the chips (the user can always change them). A file
+ * that covers several months gets no month: the whole file would be booked to it.
+ */
 export function autoChoices(requires: ChoiceRequirements, s: Suggestions): UploadChoices {
   const out: UploadChoices = {};
   const month = s.period[0];
-  if (requires.month && month && month.confidence >= 0.5) out.month = month.month;
+  if (requires.month && month && month.confidence >= 0.5 && !s.severalMonths) {
+    out.month = month.month;
+  }
   if (requires.company && s.company && s.company.confidence >= 0.6) out.company = s.company.company;
   if (requires.asOfDate && s.asOfDate) out.asOfDate = s.asOfDate;
   return out;

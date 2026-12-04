@@ -303,6 +303,53 @@ const CANDIDATE_PATTERNS: Pattern[] = [
 const CANDIDATE_MIN_YEAR = 1990;
 const CANDIDATE_MAX_YEAR = 2100;
 
+const RANGE_PATTERNS: {
+  re: RegExp;
+  read: (m: RegExpExecArray) => [number, number, number, number];
+}[] = [
+  {
+    // 202601-202610, 20260101-20261031
+    re: new RegExp(
+      String.raw`${D}(\d{4})(\d{2})(?:\d{2})?\s*[-–]\s*(\d{4})(\d{2})(?:\d{2})?${ND}`,
+      "u",
+    ),
+    read: (m) => [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])],
+  },
+  {
+    // 2026-01 - 2026-10, 2026-01-01 – 2026-10-31
+    re: new RegExp(
+      String.raw`${D}(\d{4})[-_.](\d{2})(?:[-_.]\d{2})?\s*[-–]+\s*(\d{4})[-_.](\d{2})(?:[-_.]\d{2})?${ND}`,
+      "u",
+    ),
+    read: (m) => [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])],
+  },
+  {
+    // jan-okt 2026, januari – oktober 2026
+    re: new RegExp(
+      String.raw`${NL}(${MONTH_WORD_PATTERN})${NNL}\.?\s*[-–]\s*(${MONTH_WORD_PATTERN})${NNL}\.?[\s_\-,]*(\d{4})${ND}`,
+      "u",
+    ),
+    read: (m) => [Number(m[3]), MONTH_WORDS[m[1]!]!, Number(m[3]), MONTH_WORDS[m[2]!]!],
+  },
+];
+
+/**
+ * A month range named in a file name or report line ("Sjuk 202601-202610", "jan-okt 2026",
+ * "2026-09-01 - 2026-09-30"), first and last month; null without one.
+ */
+export function extractMonthRange(text: string): { from: string; to: string } | null {
+  const s = text.normalize("NFC").toLocaleLowerCase("sv");
+  for (const { re, read } of RANGE_PATTERNS) {
+    const m = re.exec(s);
+    if (!m) continue;
+    const [y1, m1, y2, m2] = read(m);
+    const from = `${y1}-${pad2(m1)}`;
+    const to = `${y2}-${pad2(m2)}`;
+    if (isMonth(from) && isMonth(to) && from <= to) return { from, to };
+  }
+  return null;
+}
+
 /**
  * Find month mentions in a file name or a report line, most likely first.
  * "intelliplan_timmar_MBAB_2026-09.xlsx" -> [{ month: "2026-09", confidence: 0.9 }].

@@ -397,6 +397,30 @@ describe("recognition of the fixture files", () => {
     expect(sheet.periodSuggestions[0]?.month).toBe("2026-09");
     expect(sheet.companySuggestion?.company).toBe("MBAB");
   });
+
+  it("still picks the month of every single-month fixture by itself", async () => {
+    for (const f of withTemplates) {
+      for (const template of templatesOf(f.file)) {
+        const config = template.config;
+        if (config.kind !== "table" || config.period.kind !== "per_upload") continue;
+        const res = ok<RecognizeResponse>(
+          await service.handle({
+            op: "recognize",
+            fileId: f.file,
+            hints: templateHints([toRecognitionTemplate({ ...template, id: f.file })]),
+            today: TODAY,
+          }),
+        );
+        const sheet = res.sheets[res.sheetForHint[template.sheetHint ?? ""] ?? res.defaultSheet];
+        expect(sheet?.severalMonths, f.file).toBe(false);
+        const warnings = (await apply(f.file, template)).report.warnings;
+        expect(
+          warnings.filter((w) => w.includes("flera månader")),
+          f.file,
+        ).toEqual([]);
+      }
+    }
+  });
 });
 
 describe("drift migration on the changed timmar file", () => {

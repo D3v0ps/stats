@@ -30,6 +30,7 @@ import {
   pickSheet,
   readWorkbook,
   runTemplate,
+  spansSeveralMonths,
   suggestCompany,
   suggestMappings,
   suggestPeriod,
@@ -129,6 +130,8 @@ export interface SheetSummary {
   rowCount: number;
   metaLines: string[];
   periodSuggestions: PeriodSuggestion[];
+  /** The file covers several months (a named range, or dates in several months). */
+  severalMonths: boolean;
   companySuggestion: CompanySuggestion | null;
   asOfSuggestion: string;
 }
@@ -358,6 +361,7 @@ export class IngestService {
       rowCount: working.rows.length,
       metaLines: table.metaLines.map(redactPersonnummer),
       periodSuggestions: suggestPeriod(e.fileName, table.metaLines, dateValues),
+      severalMonths: spansSeveralMonths(e.fileName, table.metaLines, dateValues),
       companySuggestion: suggestCompany(e.fileName, table.metaLines),
       asOfSuggestion: suggestAsOfDate([...table.metaLines, e.fileName], today),
     };

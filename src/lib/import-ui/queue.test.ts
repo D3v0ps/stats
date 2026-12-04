@@ -120,6 +120,11 @@ describe("requiredChoices and suggestions", () => {
       }),
     ).toEqual({});
     expect(autoChoices({ month: false, company: false, asOfDate: false }, SUG)).toEqual({});
+    // A file that covers several months gets no month, however sure the file name is.
+    expect(autoChoices(all, { ...SUG, severalMonths: true })).toEqual({
+      company: "MBAB",
+      asOfDate: "2026-09-30",
+    });
   });
 
   it("names what is missing in plain words", () => {

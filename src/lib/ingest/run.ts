@@ -16,6 +16,7 @@ import {
   type UploadChoices,
 } from "@/lib/contracts";
 import { formatNumber } from "@/lib/core/format-sv";
+import { formatMonthShort } from "@/lib/core/month";
 import { canonicalJson, sha256Hex } from "@/lib/core/hash";
 import { redactPersonnummer } from "@/lib/core/pnr";
 import { aggregateTable, roundSum, type AggregateResult } from "./aggregate";
@@ -27,8 +28,8 @@ import {
   pickSheet,
 } from "./header-detect";
 import { applySteps, type AliasTables } from "./pipeline";
-import { diffSignature, headerSignature } from "./recognize";
-import { fromDetected, type WorkingTable } from "./working";
+import { dateMonths, diffSignature, headerSignature } from "./recognize";
+import { columnValues, fromDetected, type WorkingTable } from "./working";
 
 /** The file can't be ingested with this template (no sheet, missing choice, wrong kind). */
 export class IngestError extends Error {
@@ -238,6 +239,23 @@ export async function runTemplate(
           : "",
       ].filter(Boolean);
       warnings.push(`Kolumnerna skiljer sig från mallen (${parts.join("; ")}).`);
+    }
+  }
+  // A template that books the whole file to the chosen month, on a file whose dates run
+  // over several months (a cumulative export), books them all to that one month.
+  if (config.kind === "table" && config.period.kind === "per_upload") {
+    for (const c of config.columns) {
+      if (c.type !== "date" || !stepped.table.columns.includes(c.column)) continue;
+      const months = dateMonths(columnValues(stepped.table, c.column)).filter(
+        (m) => m.share >= 0.1,
+      );
+      if (months.length < 2) continue;
+      const span = `${formatMonthShort(months[0]!.month)} – ${formatMonthShort(months[months.length - 1]!.month)}`;
+      const chosen = choices.month ? formatMonthShort(choices.month) : "den valda månaden";
+      warnings.push(
+        `Kolumnen ”${c.column}” har datum i flera månader (${span}), men hela filen bokförs på ${chosen}. Kontrollera att filen bara gäller en månad.`,
+      );
+      break;
     }
   }
   for (const [dim, values] of Object.entries(stepped.unknownLookups)) {

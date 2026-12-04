@@ -197,6 +197,7 @@ export function useImportQueue(
           signature: (job.kind !== "new" && job.signature) || summary.signature,
           suggestions: {
             period: summary.periodSuggestions,
+            ...(summary.severalMonths ? { severalMonths: true } : {}),
             company: summary.companySuggestion,
             asOfDate: summary.asOfSuggestion,
           },

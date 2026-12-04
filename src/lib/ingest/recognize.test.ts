@@ -4,6 +4,7 @@ import {
   diffSignature,
   headerSignature,
   matchTemplates,
+  spansSeveralMonths,
   suggestCompany,
   suggestPeriod,
 } from "./recognize";
@@ -131,6 +132,21 @@ describe("matchTemplates", () => {
 
   it("returns [] when nothing matches", () => {
     expect(matchTemplates(["x", "y"], templates)).toEqual([]);
+  });
+});
+
+describe("spansSeveralMonths", () => {
+  it("holds for a named range of months or dates spread over months", () => {
+    expect(spansSeveralMonths("Sjuk 202601-202610.xlsx", [])).toBe(true);
+    expect(spansSeveralMonths("fakturor.xlsx", ["Period: jan-okt 2026"])).toBe(true);
+    expect(spansSeveralMonths("timmar_2026-09.xlsx", ["Period: 2026-09-01 - 2026-09-30"])).toBe(
+      false,
+    );
+    const spread = ["2026-08-03", "2026-08-20", "2026-09-01", "2026-09-15"];
+    expect(spansSeveralMonths("timmar_2026-09.xlsx", [], spread)).toBe(true);
+    // A few rows of a neighbouring month do not make a file a multi-month export.
+    const mostlySeptember = [...Array.from({ length: 19 }, () => "2026-09-10"), "2026-08-31"];
+    expect(spansSeveralMonths("timmar_2026-09.xlsx", [], mostlySeptember)).toBe(false);
   });
 });
 
