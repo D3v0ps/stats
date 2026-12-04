@@ -191,12 +191,12 @@ test("Intelliplan frånvaro: a changed timmar report mapped as a new report type
   await expect(drift).toContainText(`liknar rapporten ”${TIMMAR_TEMPLATE}”`);
   await drift.getByTestId("map-as-new-button").click();
 
-  // A report type of its own, not an update of the timmar template: the dataset is chosen
-  // afresh, and the review below names the new template.
+  // A report type of its own, not an update of the timmar template: the dataset is picked
+  // afresh from the absence headers, and the review below names the new template.
   await expect(page.getByRole("heading", { level: 2, name: "Mappa rapporten" })).toBeVisible();
   await expect(page.getByTestId("mapping-view")).toBeVisible(SLOW);
   await expect(page.getByTestId("dataset-select")).toBeEnabled();
-  await expect(page.getByTestId("dataset-select")).toHaveValue("");
+  await expect(page.getByTestId("dataset-select")).toHaveValue("ip_franvaro");
   await chooseDataset(page, "ip_franvaro");
   await expect(page.getByTestId("template-name")).toHaveValue("Intelliplan – frånvaro");
   await expect(page.getByTestId("removed-row").filter({ hasText: "Konsult" })).toContainText(
