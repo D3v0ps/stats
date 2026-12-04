@@ -27,8 +27,10 @@ import {
 import type { QueueItem } from "@/lib/import-ui/queue";
 import {
   LEDGER_MIN_DEVIATION_KR,
+  askedCount,
   buildReviewRows,
   factDimensions,
+  mergeDictionaryEntry,
   publishSummaryText,
   resolveFacts,
   resultMetricKeys,
@@ -82,6 +84,8 @@ export interface ReviewPanelProps {
   catalog: UploadCatalog;
   getDictionaries: (keys: readonly string[]) => Promise<Record<string, DictionaryEntry>>;
   rememberValues: (dimension: string, entry: DictionaryEntry) => void;
+  /** Changes when any review in view has learnt values (see ReviewView). */
+  valuesVersion?: number;
   onPublished: (id: string, summary: string, publishedAt: string) => void;
   register: (id: string, publish: Publisher | null) => void;
   /** The template the file was read with (null for SIE files). */
@@ -99,6 +103,7 @@ export function ReviewPanel({
   catalog,
   getDictionaries,
   rememberValues,
+  valuesVersion,
   onPublished,
   register,
   templateConfig,
@@ -318,6 +323,31 @@ export function ReviewPanel({
     if (res.rows) await stage(runRef.current, effective, res.rows);
     else setPhase({ kind: "values", resolution: res });
   };
+
+  // While this review asks about values, another file's review may add or match the same
+  // ones: take them over and ask only about the rest.
+  useEffect(() => {
+    if (phase.kind !== "values" || busy || !effective) return;
+    const run = runRef.current;
+    const asked = askedCount(phase.resolution);
+    void (async () => {
+      try {
+        const shared = await getDictionaries(factDimensions(effective.facts));
+        if (run !== runRef.current) return;
+        const next = { ...dict };
+        for (const [dimension, entry] of Object.entries(shared)) {
+          next[dimension] = mergeDictionaryEntry(dict[dimension], entry);
+        }
+        const res = resolveFacts(effective.facts, next, dimensionLabels);
+        if (askedCount(res) >= asked) return;
+        setDict(next);
+        if (res.rows) await stage(run, effective, res.rows);
+        else setPhase({ kind: "values", resolution: res });
+      } catch (error) {
+        if (run === runRef.current) setPhase({ kind: "error", message: message(error) });
+      }
+    })();
+  }, [valuesVersion, phase, busy, effective, dict, getDictionaries, dimensionLabels, stage]);
 
   /** Run a value decision; failures end in the error phase ("Granska igen" starts over). */
   const decide = async (

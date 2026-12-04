@@ -141,6 +141,27 @@ export function withResolvedValues(
   return { ...dict, [dimension]: { ...entry, byNorm, labels } };
 }
 
+/**
+ * Two views of the same dictionary entry joined: every spelling either knows. Reviews of
+ * several files add values side by side, so neither view may drop what the other learnt.
+ */
+export function mergeDictionaryEntry(
+  a: DictionaryEntry | undefined,
+  b: DictionaryEntry,
+): DictionaryEntry {
+  if (!a) return b;
+  return {
+    ...b,
+    byNorm: { ...a.byNorm, ...b.byNorm },
+    labels: { ...a.labels, ...b.labels },
+  };
+}
+
+/** Number of values the user is asked about (auto-created values not counted). */
+export function askedCount(resolution: Pick<Resolution, "unknown">): number {
+  return resolution.unknown.reduce((n, g) => n + g.ask.length, 0);
+}
+
 /** Facts that have an empty dimension cell, counted per dimension (source rows). */
 export function emptyDimensionRows(
   facts: readonly FactDraft[],

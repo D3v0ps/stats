@@ -3,6 +3,7 @@ import type { FactDraft } from "@/lib/contracts";
 import { CATALOG_METRICS } from "@/lib/contracts/catalog";
 import {
   aliasTablesFromDictionary,
+  askedCount,
   buildReviewRows,
   canAddValues,
   emptyDimensionRows,
@@ -10,6 +11,7 @@ import {
   factDimensions,
   flaggedCount,
   groupSkipped,
+  mergeDictionaryEntry,
   publishSummaryText,
   resolveFacts,
   resultMetricKeys,
@@ -98,6 +100,29 @@ describe("dimension resolution", () => {
       policy: "ask",
       byNorm: { märsta: 3 },
     });
+  });
+
+  it("joins two views of an entry without dropping either's values", () => {
+    const one = withResolvedValues(DICT, "kund", { "Nya Kunden": 7 }).kund!;
+    const other = withResolvedValues(DICT, "kund", { "Andra Kunden": 8, Acme: 1 }).kund!;
+    const merged = mergeDictionaryEntry(one, other);
+    expect(merged.byNorm).toMatchObject({ "nya kunden": 7, "andra kunden": 8, acme: 1 });
+    expect(merged.labels).toMatchObject({ 1: "Acme AB", 7: "Nya Kunden", 8: "Andra Kunden" });
+    expect(merged.policy).toBe("ask");
+    expect(mergeDictionaryEntry(undefined, one)).toBe(one);
+  });
+
+  it("counts the values the user is asked about, not the auto-created ones", () => {
+    const res = resolveFacts(
+      [fact({ kund: "Ny AB", konsult: "2002" }), fact({ kund: "Annan AB", konsult: "1001" })],
+      DICT,
+    );
+    expect(res.unknown.map((g) => [g.dimension, g.ask.length, g.create.length])).toEqual([
+      ["konsult", 0, 1],
+      ["kund", 2, 0],
+    ]);
+    expect(askedCount(res)).toBe(2);
+    expect(askedCount(resolveFacts([fact({ kund: "Acme AB" })], DICT))).toBe(0);
   });
 
   it("offers active values for 'Samma som…'", () => {

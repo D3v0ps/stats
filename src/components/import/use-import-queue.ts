@@ -28,7 +28,11 @@ import {
   templateHints,
   toRecognitionTemplate,
 } from "@/lib/import-ui/recognition";
-import { aliasTablesFromDictionary, type DictionaryEntry } from "@/lib/import-ui/review";
+import {
+  aliasTablesFromDictionary,
+  mergeDictionaryEntry,
+  type DictionaryEntry,
+} from "@/lib/import-ui/review";
 import { lookupDimensions } from "@/lib/import-ui/steps";
 import { findPublishedAction, loadDictionariesAction } from "@/app/(app)/ladda-upp/actions";
 import { createIngestClient, type IngestClient } from "./ingest-client";
@@ -108,7 +112,11 @@ export function useImportQueue(
   }, []);
 
   const rememberValues = useCallback((dimension: string, entry: DictionaryEntry) => {
-    dictionaries.current = { ...dictionaries.current, [dimension]: entry };
+    const known = dictionaries.current[dimension];
+    dictionaries.current = {
+      ...dictionaries.current,
+      [dimension]: mergeDictionaryEntry(known, entry),
+    };
   }, []);
 
   const published = useCallback(async (sha256: string): Promise<PublishedFile[]> => {
