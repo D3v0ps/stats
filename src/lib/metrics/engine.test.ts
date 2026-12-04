@@ -111,10 +111,10 @@ describe("sum metrics", () => {
       query({ metricKeys: ["sjukpass", "pass", "timmar"], period: SEP, company: "ALL" }),
       src,
     );
-    // pass shares timmar's dataset: the month is covered, so no rows means 0.
+    // pass shares timmar's dataset, but no file carries it: no data, not 0.
     expect(res.results.map((r) => [r.metricKey, r.status, r.total.value])).toEqual([
       ["sjukpass", "no_data", null],
-      ["pass", "ok", 0],
+      ["pass", "no_data", null],
       ["timmar", "ok", 150],
     ]);
     expect(res.query).toMatchObject({ scenario: "utfall", groupBy: null, compare: [], topN: null });
@@ -177,13 +177,70 @@ describe("missing data", () => {
   });
 
   it("counts a covered month without rows as a real zero", async () => {
-    const s = makeSource({
-      facts: [fact("w1", "nya_deltagare", "MBR", "2026-09", 4, { verksamhet: ID.krom })],
-    });
+    const facts = [fact("w1", "nya_deltagare", "MBR", "2026-09", 4, { verksamhet: ID.krom })];
+    // The file's totals list both counters, so September has no interruptions.
+    const s = makeSource({ facts, totals: { w1: ["nya_deltagare", "avbrott_deltagare"] } });
     const r = await run(s, { metricKeys: ["avbrott_deltagare"], period: SEP, company: "ALL" });
     expect(r.status).toBe("ok");
     expect(r.total.value).toBe(0);
     expect(r.total.coverage).toEqual({ withData: 1, expected: 1 });
+    // A file of the same dataset that does not carry the metric covers nothing for it.
+    const other = await run(makeSource({ facts }), {
+      metricKeys: ["avbrott_deltagare"],
+      period: SEP,
+      company: "ALL",
+    });
+    expect([other.status, other.total.value]).toEqual(["no_data", null]);
+  });
+
+  it("gives no data, not 0, for what a per-customer hours file does not carry", async () => {
+    // The Månadsavstämning's ip_timmar facts: hours per customer and verksamhet only.
+    const t2 = [
+      fact("t2", "timmar", "MBAB", "2026-08", 120, { kund: ID.ikea, verksamhet: ID.krom }),
+      fact("t2", "timmar", "MBAB", "2026-09", 100, { kund: ID.ikea, verksamhet: ID.krom }),
+      fact("t2", "timmar", "MBAB", "2026-09", 40, { kund: ID.volvo, verksamhet: ID.krom }),
+    ];
+    const keys = ["konsulter", "pass", "timmar_per_konsult", "timmar"];
+    const res = await runMetricQuery(
+      query({ metricKeys: keys, period: SEP, company: "ALL", compare: ["prev_period"] }),
+      makeSource({ facts: t2 }),
+    );
+    expect(
+      res.results.map((r) => [
+        r.metricKey,
+        r.status,
+        r.total.value,
+        r.total.compare.prev_period?.value ?? null,
+      ]),
+    ).toEqual([
+      ["konsulter", "no_data", null, null],
+      ["pass", "no_data", null, null],
+      ["timmar_per_konsult", "no_data", null, null],
+      ["timmar", "ok", 140, 120],
+    ]);
+
+    // An earlier per-consultant export of August stays comparable; September is unknown.
+    const ip = [
+      fact("ip", "timmar", "MBAB", "2026-08", 120, { kund: ID.ikea, konsult: ID.anna }),
+      fact("ip", "pass", "MBAB", "2026-08", 15, { kund: ID.ikea, konsult: ID.anna }),
+    ];
+    const mixed = await runMetricQuery(
+      query({ metricKeys: keys, period: SEP, company: "ALL", compare: ["prev_period"] }),
+      makeSource({ facts: [...ip, ...t2.slice(1)] }),
+    );
+    expect(
+      mixed.results.map((r) => [
+        r.metricKey,
+        r.status,
+        r.total.value,
+        r.total.compare.prev_period?.value ?? null,
+      ]),
+    ).toEqual([
+      ["konsulter", "no_data", null, 1],
+      ["pass", "no_data", null, 15],
+      ["timmar_per_konsult", "no_data", null, 120],
+      ["timmar", "ok", 140, 120],
+    ]);
   });
 
   it("only expects and reads months up to the anchor", async () => {
@@ -385,12 +442,18 @@ describe("distinct metrics", () => {
       company: "ALL",
     });
     expect([none.status, none.total.value]).toEqual(["no_data", null]);
-    const zero = await run(makeSource({ facts: [fact("t", "pass", "MBAB", "2026-09", 3)] }), {
-      metricKeys: ["konsulter"],
-      period: SEP,
-      company: "ALL",
-    });
+    // Hours per consultant, none of them above 0: covered, nobody counted.
+    const zero = await run(
+      makeSource({ facts: [fact("t", "timmar", "MBAB", "2026-09", 0, { konsult: ID.anna })] }),
+      { metricKeys: ["konsulter"], period: SEP, company: "ALL" },
+    );
     expect([zero.status, zero.total.value]).toEqual(["ok", 0]);
+    // Facts of the base metric without the counted dimension cover nothing.
+    const perKund = await run(
+      makeSource({ facts: [fact("t", "timmar", "MBAB", "2026-09", 8, { kund: ID.ikea })] }),
+      { metricKeys: ["konsulter"], period: SEP, company: "ALL" },
+    );
+    expect([perKund.status, perKund.total.value]).toEqual(["no_data", null]);
   });
 });
 
@@ -1092,6 +1155,7 @@ describe("comparisons", () => {
     const covered = makeSource({
       facts,
       slices: [{ uploadId: "t2aug", datasetKey: "ip_timmar", company: "MBR", month: "2026-08" }],
+      totals: { t2aug: ["timmar"] },
     });
     const r2 = await run(covered, {
       metricKeys: ["timmar"],

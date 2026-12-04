@@ -40,6 +40,11 @@ export interface StageInput {
   slices: SliceInput[];
   facts?: FactInput[];
   ledger?: LedgerInput[];
+  /**
+   * Metrics the file carries in addition to those of its facts, as uploads.totals lists them
+   * (a file can cover a month with a 0 for a metric without having a row for it).
+   */
+  carries?: string[];
 }
 
 export function sha256(text: string): string {
@@ -48,14 +53,33 @@ export function sha256(text: string): string {
 
 let fileCounter = 0;
 
+/** uploads.totals the way ingest writes them: the facts summed per metric, company and month. */
+function totalsOf(input: StageInput) {
+  const totals = new Map<
+    string,
+    { metricKey: string; company: Company; month: string; value: number }
+  >();
+  const add = (metricKey: string, company: Company, month: string, value: number) => {
+    const key = `${metricKey}|${company}|${month}`;
+    const t = totals.get(key) ?? { metricKey, company, month, value: 0 };
+    t.value += value;
+    totals.set(key, t);
+  };
+  for (const f of input.facts ?? []) add(f.metric, f.company, f.month, f.value);
+  for (const metric of input.carries ?? []) {
+    for (const s of input.slices) add(metric, s.company, s.month, 0);
+  }
+  return [...totals.values()];
+}
+
 /** Insert an upload with its slices, facts and ledger rows inside an open transaction. */
 export async function stageInTx(tx: Tx, input: StageInput): Promise<string> {
   const file = input.file ?? `file-${++fileCounter}-${Math.random()}`;
   const scenario = input.scenario ?? "utfall";
   const res = await tx.query<{ id: string }>(
     `insert into public.uploads (dataset_id, template_id, template_version, scenario, file_name,
-       file_sha256, file_size, content_hash, engine_version)
-     select d.id, $2, $3, $4, $5, $6, 100, $7, $8 from public.datasets d where d.key = $1
+       file_sha256, file_size, content_hash, engine_version, totals)
+     select d.id, $2, $3, $4, $5, $6, 100, $7, $8, $9 from public.datasets d where d.key = $1
      returning id`,
     [
       input.dataset,
@@ -66,6 +90,7 @@ export async function stageInTx(tx: Tx, input: StageInput): Promise<string> {
       sha256(file),
       sha256(`content:${file}`),
       input.engineVersion ?? 1,
+      JSON.stringify(totalsOf(input)),
     ],
   );
   const uploadId = res.rows[0]?.id;

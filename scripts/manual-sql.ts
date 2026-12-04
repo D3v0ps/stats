@@ -39,7 +39,7 @@ export const BUNDLES: readonly Bundle[] = [
   },
   {
     from: 12,
-    to: 14,
+    to: 15,
     why: [
       "Why: the hosted project is migrated from the SQL editor (see apply-0005-0010.sql); 0011",
       "must already be applied. The statements leave rows that are already there alone, so the",

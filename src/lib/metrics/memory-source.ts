@@ -76,6 +76,11 @@ export interface MemorySourceInput {
   fiscalStartMonth?: number;
   /** Upload id -> published_at (ISO). */
   uploadTimes?: Record<string, string>;
+  /**
+   * Upload id -> the metric keys its uploads.totals lists (what the file carries, also in
+   * months without rows). Defaults to the metric keys of the upload's facts.
+   */
+  totals?: Record<string, string[]>;
   /** Dataset of ledger rows. Defaults to the dataset of the first ledger metric. */
   ledgerDatasetKey?: string;
 }
@@ -96,6 +101,7 @@ export class MemoryMetricDataSource implements MetricDataSource {
   private readonly winners = new Map<string, Candidate>();
   private readonly ledgerDatasetKey: string;
   private readonly currentOrder: Map<string, number>;
+  private readonly carried = new Map<string, Set<string>>();
 
   constructor(private readonly input: MemorySourceInput) {
     this.defs = new Map(input.definitions.map((d) => [d.key, d]));
@@ -106,6 +112,14 @@ export class MemoryMetricDataSource implements MetricDataSource {
       input.definitions.find((d) => d.kind === "ledger" && d.datasetKey)?.datasetKey ??
       "fx_bokforing";
     this.currentOrder = new Map([...input.current].map((id, i) => [id, i]));
+    for (const f of this.facts) {
+      const keys = this.carried.get(f.uploadId) ?? new Set<string>();
+      keys.add(f.metricKey);
+      this.carried.set(f.uploadId, keys);
+    }
+    for (const [uploadId, keys] of Object.entries(input.totals ?? {})) {
+      this.carried.set(uploadId, new Set(keys));
+    }
     this.resolveCurrentSlices();
   }
 
@@ -177,19 +191,7 @@ export class MemoryMetricDataSource implements MetricDataSource {
 
   async coverage(metricKeys: string[], scope: SourceScope): Promise<Record<string, string[]>> {
     const out: Record<string, string[]> = {};
-    for (const key of metricKeys) {
-      const def = this.defs.get(key);
-      if (!def || def.kind === "formula") {
-        out[key] = [];
-        continue;
-      }
-      if (def.kind === "ledger" && scope.scenario === "budget") {
-        const budgetDataset = this.defs.get(BUDGET_METRIC_KEY)?.datasetKey;
-        out[key] = budgetDataset ? this.coveredMonths(budgetDataset, scope, "budget") : [];
-        continue;
-      }
-      out[key] = def.datasetKey ? this.coveredMonths(def.datasetKey, scope, scope.scenario) : [];
-    }
+    for (const key of metricKeys) out[key] = this.metricCoverage(key, scope);
     return out;
   }
 
@@ -295,13 +297,52 @@ export class MemoryMetricDataSource implements MetricDataSource {
     return this.winners.get(key)?.uploadId === uploadId;
   }
 
-  private coveredMonths(datasetKey: string, scope: SourceScope, scenario: Scenario): string[] {
+  /**
+   * Like metric_coverage: a current slice covers a sum or snapshot metric when its upload
+   * carries the metric, a distinct metric when the upload's base facts for that company and
+   * month carry the counted dimension, and a ledger metric always (budget: budget_belopp's).
+   */
+  private metricCoverage(key: string, scope: SourceScope): string[] {
+    const def = this.defs.get(key);
+    if (!def?.datasetKey || def.kind === "formula") return [];
+    if (def.kind === "ledger") {
+      return scope.scenario === "budget"
+        ? this.metricCoverage(BUDGET_METRIC_KEY, scope)
+        : this.coveredMonths(def.datasetKey, scope, () => true);
+    }
+    if (def.kind === "distinct") {
+      const base = def.baseMetricKey;
+      const dimension = def.distinctDimension;
+      if (!base || !dimension) return [];
+      return this.coveredMonths(def.datasetKey, scope, (uploadId, company, month) =>
+        this.facts.some(
+          (f) =>
+            f.uploadId === uploadId &&
+            f.metricKey === base &&
+            f.company === company &&
+            f.month === month &&
+            f.dims[dimension] !== undefined,
+        ),
+      );
+    }
+    return this.coveredMonths(
+      def.datasetKey,
+      scope,
+      (uploadId) => this.carried.get(uploadId)?.has(key) ?? false,
+    );
+  }
+
+  private coveredMonths(
+    datasetKey: string,
+    scope: SourceScope,
+    covers: (uploadId: string, company: string, month: string) => boolean,
+  ): string[] {
     const months = new Set<string>();
-    for (const key of this.winners.keys()) {
+    for (const [key, winner] of this.winners) {
       const [dataset, company, sc, month] = key.split("|") as [string, string, string, string];
-      if (dataset !== datasetKey || sc !== scenario) continue;
+      if (dataset !== datasetKey || sc !== scope.scenario) continue;
       if (!scope.companies.includes(company as CompanyCode) || !inRange(month, scope)) continue;
-      months.add(month);
+      if (covers(winner.uploadId, company, month)) months.add(month);
     }
     return [...months].sort(compareMonths);
   }

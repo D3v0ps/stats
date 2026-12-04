@@ -120,6 +120,11 @@ describe("repo adapters against the database", () => {
           month,
           priority: 0,
         })),
+        totals: [
+          { metricKey: "timmar", company: "MBAB", month: "2026-07", value: 10 },
+          { metricKey: "timmar", company: "MBAB", month: "2026-08", value: 20 },
+          { metricKey: "timmar", company: "MBAB", month: "2026-09", value: 35 },
+        ],
       }),
     );
     expect(
@@ -297,6 +302,7 @@ describe("repo adapters against the database", () => {
         datasetKey: "budget",
         scenario: "budget",
         slices: [{ company: "MBAB", month: "2026-01", priority: 0 }],
+        totals: [{ metricKey: "budget_belopp", company: "MBAB", month: "2026-01", value: -700 }],
       }),
       facts: [
         {
