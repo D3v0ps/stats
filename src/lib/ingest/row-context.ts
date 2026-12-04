@@ -22,6 +22,27 @@ const KNOWN_COMPANY_NAMES = new Map<string, CompanyCode>([
 ]);
 
 /**
+ * The company a multi-line cell names, e.g. a sender block "Miljonbemanning AB / account /
+ * 5569599318": each line, then each org number in it, against the known names. undefined
+ * when nothing matches or the lines name different companies.
+ */
+function companyInText(
+  text: string,
+  lookup: (key: string) => CompanyCode | undefined,
+): CompanyCode | undefined {
+  const found = new Set<CompanyCode>();
+  for (const line of text.split(/\r\n|\r|\n/u)) {
+    const code = lookup(normalizeValue(line));
+    if (code) found.add(code);
+  }
+  for (const m of text.matchAll(/(?<!\d)\d{6}-?\d{4}(?!\d)/gu)) {
+    const code = KNOWN_COMPANY_NAMES.get(m[0]);
+    if (code) found.add(code);
+  }
+  return found.size === 1 ? [...found][0] : undefined;
+}
+
+/**
  * Build the company resolver for a template. Returns null (with an issue)
  * when the company can't be determined for any row, e.g. per-upload without a choice.
  */
@@ -48,11 +69,11 @@ export function companyResolver(
       const byNorm = new Map<string, CompanyCode>();
       for (const [label, code] of Object.entries(source.mapping))
         byNorm.set(normalizeValue(label), code);
+      const lookup = (key: string) => byNorm.get(key) ?? KNOWN_COMPANY_NAMES.get(key);
       return (row) => {
         const text = valueText(row.values[source.column]);
         if (text === "") return { ok: false, detail: "Bolag saknas" };
-        const key = normalizeValue(text);
-        const code = byNorm.get(key) ?? KNOWN_COMPANY_NAMES.get(key);
+        const code = lookup(normalizeValue(text)) ?? companyInText(text, lookup);
         return code ? { ok: true, value: code } : { ok: false, detail: `Okänt bolag "${text}"` };
       };
     }
