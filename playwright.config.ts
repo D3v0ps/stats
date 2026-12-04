@@ -32,7 +32,7 @@ function seedStep(step: string, dependencies: string[]): Project {
 }
 
 // The viewport projects read what the whole seed chain published.
-const SEEDED = ["seed-c", "seed-e"];
+const SEEDED = ["seed-c", "seed-e", "seed-f"];
 
 export default defineConfig({
   testDir: "./e2e",
@@ -55,12 +55,14 @@ export default defineConfig({
   projects: [
     // Publish the fixtures through the real upload UI. A: timmar mapped by hand; B: duplicate,
     // drift and a replacing re-upload of A's month; D: SIE; C: every other dataset (its
-    // customers extend A's catalog); E: undoes B's replace.
+    // customers extend A's catalog); E: undoes B's replace; F: the monthly file pack through
+    // the built-in templates, in 2024 months of its own.
     seedStep("a", []),
     seedStep("b", ["seed-a"]),
     seedStep("d", ["seed-a"]),
     seedStep("c", ["seed-b", "seed-d"]),
     seedStep("e", ["seed-b", "seed-d"]),
+    seedStep("f", ["seed-c", "seed-e"]),
     {
       name: "projektor",
       testIgnore: [SEED, LAST],
