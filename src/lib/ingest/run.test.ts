@@ -759,6 +759,48 @@ describe("loadTable and factsContentHash", () => {
     expect(working.rows[0]!.values.datum).toBe("2026-09-01");
   });
 
+  it("reads the sheet recognition chose exactly, over the template's hint", async () => {
+    const block = (kund: string, hours: number) => [
+      ["Kund", "Timmar"],
+      [kund, hours],
+      ["Beta AB", 2],
+    ];
+    const bytes = xlsxBytes([
+      { name: "2025", rows: block("Acme AB", 5) },
+      { name: "2026 ", rows: block("Acme AB", 7) },
+    ]);
+    const wb = readWorkbook(bytes, "manadsavstamning.xlsx");
+    expect(loadTable(wb, { sheetHint: "2025" }).sheet.name).toBe("2025");
+    expect(loadTable(wb, { sheetHint: "2025", sheetName: "2026 " }).sheet.name).toBe("2026 ");
+    expect(() => loadTable(wb, { sheetName: "2027" })).toThrow(
+      new IngestError("Bladet ”2027” finns inte i filen."),
+    );
+
+    const template: ImportTemplate = ImportTemplateSchema.parse({
+      datasetKey: "ip_timmar",
+      name: "Månadsavstämning",
+      headerSignature: ["kund", "timmar"],
+      sheetHint: "2025",
+      config: {
+        kind: "table",
+        steps: [],
+        columns: [
+          { column: "kund", type: "text", usage: "dimension", dimensionKey: "kund" },
+          { column: "timmar", type: "hours", usage: "measure", metricKey: "timmar" },
+        ],
+        period: { kind: "per_upload" },
+        company: { kind: "fixed", company: "MBAB" },
+      },
+    });
+    const ctx = { aliases: {}, fileSha256: "0".repeat(64), fileSize: bytes.length };
+    const run = (sheetName?: string) =>
+      runTemplate(wb, template, { month: "2026-01" }, { ...ctx, sheetName });
+    expect((await run()).totals[0]?.value).toBe(7);
+    const following = await run("2026 ");
+    expect(following.totals[0]?.value).toBe(9);
+    expect(following.report.sheet).toBe("2026 ");
+  });
+
   it("ignores source rows and order but not values or dims", async () => {
     const f = {
       metricKey: "timmar",

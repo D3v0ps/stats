@@ -41,6 +41,7 @@ import {
 import { ingestSie } from "@/lib/sie";
 import type { SourceColumnInfo } from "./mapping";
 import { suggestAsOfDate } from "./months";
+import { followsYear } from "./recognition";
 import {
   displayValue,
   distinctRawValues,
@@ -87,6 +88,8 @@ export type IngestRequest =
       choices: UploadChoices;
       aliases: AliasTables;
       headerRow?: number;
+      /** The sheet the queue card reads (recognition's choice), read exactly. */
+      sheetName?: string;
       /** Account groups (RunContext): budgets written with every amount positive need them. */
       accountGroupSigns?: Record<string, 1 | -1>;
       accountGroupNames?: Record<string, string>;
@@ -392,13 +395,17 @@ export class IngestService {
     // A template whose header row was picked by hand is matched on that row, not the detected one.
     const signaturesAt: Record<string, Record<number, string[]>> = {};
     for (const { sheetHint, row } of req.headerRows ?? []) {
-      const name = pickSheet(e.workbook, sheetHint)?.name;
-      if (name === undefined || signaturesAt[name]?.[row] !== undefined) continue;
-      try {
-        const signature = headerSignature(this.table(e, name, row).table);
-        if (signature.length > 0) (signaturesAt[name] ??= {})[row] = signature;
-      } catch {
-        // A row that holds no readable table simply gives no signature.
+      const named = pickSheet(e.workbook, sheetHint)?.name;
+      // A template on a year sheet is planned on the newest year sheet (followsYear).
+      const following = followsYear({ sheetHint }, defaultSheet) ? defaultSheet : undefined;
+      for (const name of new Set([named, following])) {
+        if (name === undefined || signaturesAt[name]?.[row] !== undefined) continue;
+        try {
+          const signature = headerSignature(this.table(e, name, row).table);
+          if (signature.length > 0) (signaturesAt[name] ??= {})[row] = signature;
+        } catch {
+          // A row that holds no readable table simply gives no signature.
+        }
       }
     }
     return { ok: true, op: "recognize", defaultSheet, sheetForHint, sheets, signaturesAt };
@@ -494,6 +501,7 @@ export class IngestService {
       fileSha256: e.sha256,
       fileSize: e.size,
       ...(req.headerRow !== undefined ? { headerRow: req.headerRow } : {}),
+      ...(req.sheetName !== undefined ? { sheetName: req.sheetName } : {}),
       ...(req.accountGroupSigns ? { accountGroupSigns: req.accountGroupSigns } : {}),
       ...(req.accountGroupNames ? { accountGroupNames: req.accountGroupNames } : {}),
     });

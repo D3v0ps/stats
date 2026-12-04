@@ -606,6 +606,11 @@ function hasContent(sheet: RawSheet): boolean {
   return sheet.rows.some((row) => row.some((c) => cellText(c) !== ""));
 }
 
+/** Numbers or dates somewhere: a sheet with only its headers typed in has none. */
+function hasNumbers(sheet: RawSheet): boolean {
+  return sheet.rows.some((row) => row.some((c) => c.t === "n" || c.t === "d"));
+}
+
 const YEAR_SHEET = /^\s*(20\d\d)\s*$/;
 
 /** A sheet named after a year ("2026 "): workbooks that add one sheet per year. */
@@ -613,33 +618,27 @@ export function isYearSheetName(name: string): boolean {
   return YEAR_SHEET.test(name);
 }
 
-/** The visible non-empty sheet named after the latest year, if any. */
+/**
+ * The visible sheet named after the latest year, if any. A year sheet that so far holds only
+ * its headers (next year's, added early) gives way to the newest one with numbers.
+ */
 function newestYearSheet(sheets: RawSheet[]): RawSheet | null {
-  let best: RawSheet | null = null;
-  let bestYear = 0;
-  for (const s of sheets) {
-    const year = Number(YEAR_SHEET.exec(s.name)?.[1] ?? 0);
-    if (year > bestYear && !s.hidden && hasContent(s)) {
-      best = s;
-      bestYear = year;
-    }
-  }
-  return best;
+  const years = sheets
+    .map((s) => ({ s, year: Number(YEAR_SHEET.exec(s.name)?.[1] ?? 0) }))
+    .filter((x) => x.year > 0 && !x.s.hidden && hasContent(x.s))
+    .sort((a, b) => b.year - a.year);
+  return (years.find((x) => hasNumbers(x.s)) ?? years[0])?.s ?? null;
 }
 
 /**
- * Choose the sheet to import: the newest year sheet when there is no hint or the hint is
- * itself a year (a template saved on "2026" reads "2027" once that sheet is added), else
- * the hinted one (exact name, then case-insensitive, then a close match), else the first
- * visible non-empty sheet.
+ * Choose the sheet to import: the hinted one (exact name, then case-insensitive, then a close
+ * match), else the newest year sheet, else the first visible non-empty sheet. A hint is always
+ * read as named, so an earlier year's sheet can still be chosen; following a template saved on
+ * one year sheet to the newest one is up to recognition (planJobs).
  */
 export function pickSheet(workbook: RawWorkbook, hint?: string): RawSheet | null {
   const sheets = workbook.sheets;
   if (sheets.length === 0) return null;
-  if (!hint || isYearSheetName(hint)) {
-    const year = newestYearSheet(sheets);
-    if (year) return year;
-  }
   if (hint) {
     const exact = sheets.find((s) => s.name === hint);
     if (exact) return exact;
@@ -653,6 +652,7 @@ export function pickSheet(workbook: RawWorkbook, hint?: string): RawSheet | null
     if (close) return close.s;
   }
   return (
+    newestYearSheet(sheets) ??
     sheets.find((s) => !s.hidden && hasContent(s)) ??
     sheets.find((s) => hasContent(s)) ??
     sheets[0] ??

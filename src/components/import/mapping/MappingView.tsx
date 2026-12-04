@@ -71,7 +71,8 @@ export interface MappingViewProps {
   base: MappingBase;
   client: () => IngestClient;
   getDictionaries: (keys: readonly string[]) => Promise<Record<string, DictionaryEntry>>;
-  onSaved: (template: StoredTemplate, headerRow?: number) => void;
+  /** sheetName: the sheet that was mapped, which the card reads from now on. */
+  onSaved: (template: StoredTemplate, headerRow?: number, sheetName?: string) => void;
   onCancel: () => void;
   onMetricCreated: (metric: UploadCatalog["metrics"][number]) => void;
 }
@@ -298,7 +299,7 @@ export function MappingView(props: MappingViewProps) {
       setSaveError(res.error);
       return;
     }
-    onSaved(res.data, headerRow);
+    onSaved(res.data, headerRow, inspect.sheetName);
   };
 
   const title = base.kind === "update" ? "Uppdatera mallen" : "Mappa rapporten";

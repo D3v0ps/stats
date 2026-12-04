@@ -325,22 +325,48 @@ describe("pickSheet", () => {
     expect(pickSheet({ ...wb, sheets: [] })).toBeNull();
   });
 
-  it("prefers the newest year sheet without a hint or with a year as hint", () => {
-    const years: RawWorkbook = {
+  const years: RawWorkbook = {
+    ...wb,
+    sheets: [
+      rawSheet([["a"]], { name: "2025" }),
+      rawSheet([["b"]], { name: "2026 " }),
+      rawSheet([["c"]], { name: "Nyförsäljning" }),
+      rawSheet([["d"]], { name: "2028", hidden: true }),
+      rawSheet([], { name: "2029" }),
+      rawSheet([["e"]], { name: "2027" }),
+    ],
+  };
+
+  it("defaults to the newest year sheet", () => {
+    expect(pickSheet(years)?.name).toBe("2027");
+    // A hint that names no sheet falls back to the default too.
+    expect(pickSheet(years, "2030")?.name).toBe("2027");
+    expect(pickSheet(wb, "2026")?.name).toBe("Data");
+  });
+
+  it("reads a hinted sheet as named, also an earlier year's sheet", () => {
+    expect(pickSheet(years, "2025")?.name).toBe("2025");
+    expect(pickSheet(years, "2026 ")?.name).toBe("2026 ");
+    expect(pickSheet(years, "2026")?.name).toBe("2026 ");
+    expect(pickSheet(years, "Nyförsäljning")?.name).toBe("Nyförsäljning");
+  });
+
+  it("passes over a year sheet that so far holds only its headers", () => {
+    const yearEnd: RawWorkbook = {
       ...wb,
       sheets: [
-        rawSheet([["a"]], { name: "2025" }),
-        rawSheet([["b"]], { name: "2026 " }),
-        rawSheet([["c"]], { name: "Nyförsäljning" }),
-        rawSheet([["d"]], { name: "2028", hidden: true }),
-        rawSheet([], { name: "2029" }),
-        rawSheet([["e"]], { name: "2027" }),
+        rawSheet(
+          [
+            ["Kund", "Timmar"],
+            ["Acme", 4],
+          ],
+          { name: "2026 " },
+        ),
+        rawSheet([["Kund", "Timmar"]], { name: "2027" }),
       ],
     };
-    expect(pickSheet(years)?.name).toBe("2027");
-    expect(pickSheet(years, "2026 ")?.name).toBe("2027");
-    expect(pickSheet(years, "Nyförsäljning")?.name).toBe("Nyförsäljning");
-    expect(pickSheet(wb, "2026")?.name).toBe("Data");
+    expect(pickSheet(yearEnd)?.name).toBe("2026 ");
+    expect(pickSheet(yearEnd, "2027")?.name).toBe("2027");
   });
 });
 

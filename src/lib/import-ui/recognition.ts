@@ -186,21 +186,34 @@ function signatureFor(
     : { signature: input.signatures[sheet]!, atRow: false };
 }
 
+/**
+ * A template saved on a year sheet ("2026 ") reads the newest year sheet, which pickSheet makes
+ * the default sheet, so next year's sheet is read without a new template. pickSheet itself
+ * reads a hint as named, so an earlier year stays readable when the user picks it.
+ */
+export function followsYear(
+  t: Pick<RecognitionTemplate, "sheetHint">,
+  defaultSheet: string,
+): boolean {
+  return t.sheetHint !== undefined && isYearSheetName(t.sheetHint) && isYearSheetName(defaultSheet);
+}
+
 function sheetOf(t: RecognitionTemplate, input: RecognitionInput): string {
+  if (followsYear(t, input.defaultSheet)) return input.defaultSheet;
   return (t.sheetHint && input.sheetForHint[t.sheetHint]) || input.defaultSheet;
 }
 
 /**
  * The sheet a template's hint really names. pickSheet falls back to the default
  * sheet when no sheet has the hinted name; such a fallback is not the template's
- * own sheet, unless both are year sheets (a year hint follows the newest year).
+ * own sheet, unless the template follows the newest year sheet.
  */
 function ownSheet(t: RecognitionTemplate, input: RecognitionInput): string | null {
   if (t.kind === "sie" || !t.sheetHint) return null;
+  if (followsYear(t, input.defaultSheet)) return input.defaultSheet;
   const sheet = input.sheetForHint[t.sheetHint];
   if (sheet === undefined) return null;
   if (sheet !== input.defaultSheet) return sheet;
-  if (isYearSheetName(sheet) && isYearSheetName(t.sheetHint)) return sheet;
   return normalizeHeader(sheet) === normalizeHeader(t.sheetHint) ? sheet : null;
 }
 
@@ -314,7 +327,12 @@ export function runsWithSavedTemplate(
   item: Pick<QueueItem, "status" | "signature" | "sourceSheet" | "suggestions">,
 ): boolean {
   if ((item.status !== "new" && item.status !== "drift") || !item.signature) return false;
-  if (template.sheetHint && item.sourceSheet && item.sourceSheet !== template.sheetHint) {
+  if (
+    template.sheetHint &&
+    item.sourceSheet &&
+    item.sourceSheet !== template.sheetHint &&
+    !followsYear(template, item.sourceSheet)
+  ) {
     return false;
   }
   const namedSheet = item.sourceSheet === template.sheetHint && sheetNamesCompany(template);

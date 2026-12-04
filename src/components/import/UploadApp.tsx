@@ -86,8 +86,8 @@ export function UploadApp({
           client={queue.client}
           getDictionaries={queue.getDictionaries}
           onMetricCreated={(m) => setCatalog((c) => ({ ...c, metrics: [...c.metrics, m] }))}
-          onSaved={(template, headerRow) => {
-            queue.templateSaved(item.id, template, headerRow);
+          onSaved={(template, headerRow, sheetName) => {
+            queue.templateSaved(item.id, template, headerRow, sheetName);
             setView({ kind: "after_save", id: item.id });
           }}
           onCancel={toQueue}

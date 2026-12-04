@@ -342,17 +342,41 @@ describe("planJobs", () => {
   });
 
   it("follows a template saved on a year sheet to the newest year sheet", () => {
-    // pickSheet gives "2027" both by default and for the hint "2026 ".
+    // pickSheet gives "2027" by default and "2026 " for its own name.
     const sig = ["kund", "år/månad", "timmar"];
     const jobs = planJobs({
       defaultSheet: "2027",
-      sheetForHint: { "2026 ": "2027" },
+      sheetForHint: { "2026 ": "2026 " },
       signatures: { "2027": ["kund", "år/månad", "timmar", "kolumn j"], "2026 ": sig },
       sheetOrder: ["2026 ", "2027"],
       templates: [t("year", sig, { sheetHint: "2026 " })],
     });
     // The earlier year's sheet has the same layout but is last year's data, not a sibling.
     expect(jobs.map((j) => [j.kind, j.sheetName])).toEqual([["known", "2027"]]);
+  });
+
+  it("plans a template saved on a year sheet on the year sheet, also with its hand-picked row", () => {
+    const sig = ["kund", "år/månad", "timmar"];
+    const year = t("year", sig, { sheetHint: "2026 ", headerRow: 0 });
+    const jobs = planJobs({
+      defaultSheet: "2027",
+      sheetForHint: { "2026 ": "2026 " },
+      signatures: { "2027": ["titel"], "2026 ": ["titel"] },
+      signaturesAt: { "2027": { 0: sig }, "2026 ": { 0: sig } },
+      sheetOrder: ["2026 ", "2027"],
+      templates: [year],
+    });
+    expect(jobs).toEqual([
+      { kind: "known", sheetName: "2027", template: year, score: 1, signature: sig },
+    ]);
+    // Without a newer year the template reads its own sheet.
+    const own = planJobs({
+      defaultSheet: "2026 ",
+      sheetForHint: { "2026 ": "2026 " },
+      signatures: { "2026 ": sig, Nyförsäljning: ["kund", "timmar"] },
+      templates: [t("year", sig, { sheetHint: "2026 " })],
+    });
+    expect(own.map((j) => [j.kind, j.sheetName])).toEqual([["known", "2026 "]]);
   });
 
   it("matches a template with a hand-picked header row on the sheet read at that row", () => {
@@ -519,6 +543,12 @@ describe("runsWithSavedTemplate", () => {
     expect(runsWithSavedTemplate(t("open", SIG), naming("MBR"))).toBe(true);
     const own = t("r", SIG, { sheetHint: "MB Restart", company: "MBR" });
     expect(runsWithSavedTemplate(own, { ...naming("MBAB"), sourceSheet: "MB Restart" })).toBe(true);
+  });
+
+  it("runs a card on another year sheet with a template saved on a year sheet", () => {
+    const year = t("y", SIG, { sheetHint: "2026 " });
+    expect(runsWithSavedTemplate(year, { ...card, sourceSheet: "2027" })).toBe(true);
+    expect(runsWithSavedTemplate(year, { ...card, sourceSheet: "Nyförsäljning" })).toBe(false);
   });
 
   it("leaves the other company's card on a generically named sheet", () => {

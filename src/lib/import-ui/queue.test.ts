@@ -309,6 +309,35 @@ describe("queueReducer", () => {
     expect(s[0]).not.toHaveProperty("headerRow");
   });
 
+  it("reads the sheet the mapping view mapped and names it on the card", () => {
+    let s = queueReducer(reading(), {
+      type: "recognized",
+      id: "a",
+      jobs: [{ kind: "new", sheetName: "2026 ", signature: ["x"], suggestions: SUG }],
+    });
+    const requires = { month: true, company: false, asOfDate: false };
+    s = queueReducer(s, {
+      type: "template_saved",
+      id: "a",
+      template: TPL,
+      requires,
+      sheetName: "2026 ",
+    });
+    expect(s[0]).toMatchObject({ sourceSheet: "2026 ", status: "running" });
+    expect(s[0]).not.toHaveProperty("sheetName");
+    s = queueReducer(s, {
+      type: "template_saved",
+      id: "a",
+      template: TPL,
+      requires,
+      sheetName: "2025",
+    });
+    expect(s[0]).toMatchObject({ sourceSheet: "2025", sheetName: "2025" });
+    const token = (sourceSheet: string) =>
+      runToken({ template: TPL, choices: { month: "2026-09" }, sourceSheet });
+    expect(token("2025")).not.toBe(token("2026 "));
+  });
+
   it("reads SIE files straight to review, or refuses an unknown company", () => {
     const ok = queueReducer(reading(), { type: "sie_ready", id: "a", result: result(["MBR"]) });
     expect(ok[0]).toMatchObject({ status: "ready", choices: { company: "MBR" } });

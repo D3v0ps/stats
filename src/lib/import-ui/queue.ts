@@ -98,6 +98,8 @@ export type QueueAction =
       requires: ChoiceRequirements;
       /** The mapping view's header row; omitted = detected (replaces an earlier choice). */
       headerRow?: number;
+      /** The sheet the mapping view read, when the user picked another one. */
+      sheetName?: string;
     }
   | { type: "run_done"; id: string; result: IngestResult }
   | { type: "failed"; id: string; message: string }
@@ -270,6 +272,12 @@ export function queueReducer(state: QueueItem[], action: QueueAction): QueueItem
           message: undefined,
           result: undefined,
           ...(action.headerRow !== undefined ? { headerRow: action.headerRow } : {}),
+          ...(action.sheetName !== undefined ? { sourceSheet: action.sheetName } : {}),
+          // The card names its sheet when the file has several cards or another sheet was mapped.
+          ...(action.sheetName !== undefined &&
+          (item.sheetName !== undefined || action.sheetName !== item.sourceSheet)
+            ? { sheetName: action.sheetName }
+            : {}),
           choices: { ...autoChoices(action.requires, item.suggestions), ...item.choices },
         };
         if (action.headerRow === undefined) delete next.headerRow;
@@ -400,9 +408,12 @@ export function templateRef(t: {
   };
 }
 
-/** Identity of a run: a result belongs to the template version and choices it was made with. */
-export function runToken(item: Pick<QueueItem, "template" | "choices" | "headerRow">): string {
+/** Identity of a run: a result belongs to the template version, sheet and choices it was made with. */
+export function runToken(
+  item: Pick<QueueItem, "template" | "choices" | "headerRow" | "sourceSheet">,
+): string {
   return JSON.stringify([
+    item.sourceSheet ?? null,
     item.template?.id ?? null,
     item.template?.version ?? null,
     item.choices.month ?? null,

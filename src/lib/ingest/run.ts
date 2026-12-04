@@ -45,6 +45,11 @@ export interface RunContext {
    */
   headerRow?: number;
   /**
+   * The sheet recognition chose for this upload, read exactly instead of the template's sheet
+   * hint (a template saved on "2026" reads "2027" once recognition follows the year).
+   */
+  sheetName?: string;
+  /**
    * Account group key -> sign (revenue -1), from the account groups in settings. Budget
    * templates with budgetSign "positive" need it to store budget_belopp in SIE sign.
    */
@@ -55,6 +60,8 @@ export interface RunContext {
 
 export interface LoadOptions {
   sheetHint?: string;
+  /** Exact sheet name; wins over sheetHint and fails when the sheet is missing. */
+  sheetName?: string;
   expectedHeaders?: string[];
   headerRow?: number;
 }
@@ -67,8 +74,17 @@ export interface LoadedTable {
 
 /** Pick the sheet, detect the table and build the working table (shared with the mapping UI). */
 export function loadTable(workbook: RawWorkbook, opts: LoadOptions = {}): LoadedTable {
-  const sheet = pickSheet(workbook, opts.sheetHint);
-  if (!sheet) throw new IngestError("Filen innehåller inget kalkylblad.");
+  const sheet =
+    opts.sheetName !== undefined
+      ? workbook.sheets.find((s) => s.name === opts.sheetName)
+      : pickSheet(workbook, opts.sheetHint);
+  if (!sheet) {
+    throw new IngestError(
+      opts.sheetName !== undefined
+        ? `Bladet ”${opts.sheetName}” finns inte i filen.`
+        : "Filen innehåller inget kalkylblad.",
+    );
+  }
   const table =
     opts.headerRow !== undefined
       ? detectTableWithHeaderRow(sheet, opts.headerRow)
@@ -172,6 +188,7 @@ export async function runTemplate(
   const pickedHeaderRow = ctx.headerRow ?? config.headerRow;
   const { table, working } = loadTable(workbook, {
     sheetHint: template.sheetHint,
+    ...(ctx.sheetName !== undefined ? { sheetName: ctx.sheetName } : {}),
     expectedHeaders: template.headerSignature,
     headerRow: pickedHeaderRow,
   });
