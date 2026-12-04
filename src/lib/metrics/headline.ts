@@ -4,6 +4,7 @@
 import { COMPANY_FILTER_LABELS, type Unit } from "@/lib/contracts/domain";
 import type { CompareCell, MetricDefinition } from "@/lib/contracts/metric-query";
 import { formatValue } from "@/lib/core/format-sv";
+import { incompleteComparison } from "./compare";
 
 export const HEADLINE_MAX_LENGTH = 60;
 /** |deltaPct| below this (percent) reads as unchanged. */
@@ -52,9 +53,12 @@ export function normalizeHeadline(text: string): string {
   return upper.endsWith(".") ? upper : `${upper}.`;
 }
 
-/** up / down / flat by the headline thresholds; null when there is nothing to compare. */
+/**
+ * up / down / flat by the headline thresholds; null when there is nothing to compare, or the
+ * comparison window has data for fewer months than it spans (no trend is claimed then).
+ */
 export function headlineTrend(compare: CompareCell | null, unit: Unit): HeadlineTrend | null {
-  if (!compare || compare.delta === null) return null;
+  if (!compare || compare.delta === null || incompleteComparison(compare)) return null;
   const classify = (v: number, threshold: number): HeadlineTrend =>
     Math.abs(v) < threshold ? "flat" : v > 0 ? "up" : "down";
   if (unit === "pct" && compare.deltaPp !== null) {

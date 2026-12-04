@@ -13,7 +13,7 @@ export {
   type ComparisonPlan,
   type DataRange,
 } from "./engine";
-export { describeDelta, makeCompareCell } from "./compare";
+export { describeDelta, incompleteComparison, makeCompareCell } from "./compare";
 export {
   FLAT_PCT_THRESHOLD,
   FLAT_PP_THRESHOLD,

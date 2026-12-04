@@ -1,12 +1,17 @@
 // Pure helpers behind <Delta>: build a ResolvedDelta from raw numbers and phrase it for
 // screen readers. Up/down is always carried by glyph + sign, never by colour alone.
 import type { Direction, ResolvedDelta, Unit } from "@/lib/contracts";
-import { MISSING, formatDeltaPercent, formatDeltaPp } from "@/lib/core/format-sv";
+import { MISSING, formatDeltaPercent, formatDeltaPp, formatNumber } from "@/lib/core/format-sv";
 
 export type DeltaLike = Pick<
   ResolvedDelta,
-  "direction" | "formatted" | "favorable" | "againstLabel"
+  "direction" | "formatted" | "favorable" | "againstLabel" | "incomplete"
 >;
+
+/** "jämförelse ofullständig (10 av 12 mån)": shown instead of ▲/▼ for an unequal comparison. */
+export function incompleteText(incomplete: { withData: number; expected: number }): string {
+  return `jämförelse ofullständig (${formatNumber(incomplete.withData)} av ${formatNumber(incomplete.expected)} mån)`;
+}
 
 export const DELTA_GLYPH: Record<Direction, "▲" | "▼" | "●"> = {
   up: "▲",
@@ -80,9 +85,15 @@ function spokenMagnitude(formatted: string): string {
 }
 
 /** Screen reader text, e.g. "Ökning 12 procent mot aug 2026". */
-export function deltaAriaLabel(delta: Pick<DeltaLike, "direction" | "formatted" | "againstLabel">) {
+export function deltaAriaLabel(
+  delta: Pick<DeltaLike, "direction" | "formatted" | "againstLabel" | "incomplete">,
+) {
   const against = delta.againstLabel.trim();
   const suffix = against ? ` ${against}` : "";
+  if (delta.incomplete) {
+    const { withData, expected } = delta.incomplete;
+    return `Jämförelsen är ofullständig, ${formatNumber(withData)} av ${formatNumber(expected)} månader har data${suffix}`;
+  }
   if (delta.formatted.trim() === MISSING || delta.formatted.trim() === "") {
     return `Förändring saknas${suffix}`;
   }

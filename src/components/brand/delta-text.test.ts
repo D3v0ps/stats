@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Delta } from "./Delta";
-import { buildDelta, deltaAriaLabel, deltaTone } from "./delta-text";
+import { buildDelta, deltaAriaLabel, deltaTone, incompleteText } from "./delta-text";
 
 const NBSP = " ";
 
@@ -73,6 +73,27 @@ describe("buildDelta", () => {
         decimals: 1,
       })?.formatted,
     ).toBe(`+2,3${NBSP}%`);
+  });
+});
+
+describe("an incomplete comparison", () => {
+  const delta = {
+    direction: "up" as const,
+    formatted: `+44${NBSP}%`,
+    favorable: true,
+    againstLabel: "mot okt 2024 – sep 2025",
+    incomplete: { withData: 10, expected: 12 },
+  };
+
+  it("claims no direction, in words and on screen", () => {
+    expect(incompleteText(delta.incomplete)).toBe("jämförelse ofullständig (10 av 12 mån)");
+    expect(deltaAriaLabel(delta)).toBe(
+      "Jämförelsen är ofullständig, 10 av 12 månader har data mot okt 2024 – sep 2025",
+    );
+    const html = renderToStaticMarkup(createElement(Delta, { delta }));
+    expect(html).toContain("jämförelse ofullständig (10 av 12 mån)");
+    expect(html).not.toContain("▲");
+    expect(html).not.toContain("+44");
   });
 });
 

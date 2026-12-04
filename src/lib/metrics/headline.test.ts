@@ -225,4 +225,12 @@ describe("headline helpers", () => {
     expect(headlineTrend(cell(-90, -100), "kr")).toBe("up");
     expect(headlineTrend(cell(10.5, 10, "pct"), "pct")).toBe("flat");
   });
+
+  it("claims no trend against a comparison window that lacks months", () => {
+    const partial = { ...cell(144, 100), coverage: { withData: 10, expected: 12 } };
+    expect(headlineTrend(partial, "st")).toBeNull();
+    expect(headline({ current: 144, compare: partial })).toBe("DELTAGARNA: 144.");
+    const whole = { ...cell(144, 100), coverage: { withData: 12, expected: 12 } };
+    expect(headlineTrend(whole, "st")).toBe("up");
+  });
 });

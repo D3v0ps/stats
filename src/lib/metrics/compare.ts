@@ -25,6 +25,14 @@ export function makeCompareCell(
   return { value: base, delta, deltaPct, deltaPp: unit === "pct" ? delta : null, label };
 }
 
+/** The comparison window's months with data, when it has data for fewer months than it spans. */
+export function incompleteComparison(
+  cell: Pick<CompareCell, "coverage">,
+): { withData: number; expected: number } | null {
+  const c = cell.coverage;
+  return c && c.withData < c.expected ? { withData: c.withData, expected: c.expected } : null;
+}
+
 /**
  * The delta as shown on slides and tables: percentage points for pct units, otherwise
  * relative percent, falling back to the absolute change when the base is 0. The

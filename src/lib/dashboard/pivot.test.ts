@@ -89,6 +89,10 @@ describe("pivot table", () => {
     expect(toPivotDelta(cmp(100, 120), "h", false)?.favorable).toBe(false);
     expect(toPivotDelta(cmp(100, 120), "st", null)?.favorable).toBeNull();
     expect(toPivotDelta(undefined, "h", true)).toBeNull();
+    const partial = { ...cmp(100, 120), coverage: { withData: 10, expected: 12 } };
+    expect(toPivotDelta(partial, "h", true)?.incomplete).toEqual({ withData: 10, expected: 12 });
+    const whole = { ...cmp(100, 120), coverage: { withData: 12, expected: 12 } };
+    expect(toPivotDelta(whole, "h", true)).not.toHaveProperty("incomplete");
   });
 
   it("builds one column per metric in multi mode and joins groups", () => {

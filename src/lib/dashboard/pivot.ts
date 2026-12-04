@@ -12,7 +12,12 @@ import type {
 import type { ChartData, ChartSeries } from "@/lib/contracts/slides";
 import { formatValue } from "@/lib/core/format-sv";
 import { formatMonthShort } from "@/lib/core/month";
-import { TOTAL_ROW_LABEL, describeDelta, makeCompareCell } from "@/lib/metrics";
+import {
+  TOTAL_ROW_LABEL,
+  describeDelta,
+  incompleteComparison,
+  makeCompareCell,
+} from "@/lib/metrics";
 import { csvNumber } from "./csv";
 import type { DrillRow } from "./drill";
 import type { SortState } from "./explore-state";
@@ -24,6 +29,7 @@ export interface PivotDelta {
   formatted: string;
   favorable: boolean | null;
   againstLabel: string;
+  incomplete?: { withData: number; expected: number };
 }
 
 export interface PivotCell {
@@ -98,7 +104,13 @@ export function toPivotDelta(
     higherIsBetter === null || described.direction === "flat"
       ? null
       : (described.direction === "up") === higherIsBetter;
-  return { ...described, favorable, againstLabel: `mot ${cell.label}` };
+  const incomplete = incompleteComparison(cell);
+  return {
+    ...described,
+    favorable,
+    againstLabel: `mot ${cell.label}`,
+    ...(incomplete ? { incomplete } : {}),
+  };
 }
 
 /** Raw change used for sorting/CSV: p.e. for percent metrics, else relative percent. */

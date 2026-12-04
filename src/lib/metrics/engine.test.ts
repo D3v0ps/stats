@@ -769,6 +769,7 @@ describe("ledger metrics", () => {
       deltaPct: -16.5,
       deltaPp: null,
       label: "budget",
+      coverage: { withData: 1, expected: 1 },
     });
     const personal = await run(s, {
       metricKeys: ["personal"],
@@ -824,17 +825,50 @@ describe("comparisons", () => {
       company: "ALL",
       compare: ["prev_period", "prev_year", "budget"],
     });
+    const full = { coverage: { withData: 1, expected: 1 } };
     expect(r.total.compare).toEqual({
-      prev_period: { value: 100, delta: 20, deltaPct: 20, deltaPp: null, label: "augusti 2026" },
+      prev_period: {
+        value: 100,
+        delta: 20,
+        deltaPct: 20,
+        deltaPp: null,
+        label: "augusti 2026",
+        ...full,
+      },
       prev_year: {
         value: 90,
         delta: 30,
         deltaPct: (30 / 90) * 100,
         deltaPp: null,
         label: "september 2025",
+        ...full,
       },
-      budget: { value: 150, delta: -30, deltaPct: -20, deltaPp: null, label: "budget" },
+      budget: { value: 150, delta: -30, deltaPct: -20, deltaPp: null, label: "budget", ...full },
     });
+  });
+
+  it("tells how many months of the comparison window have data", async () => {
+    // Rolling twelve months against a previous year that has only two of its months.
+    const s = makeSource({
+      facts: [
+        ...["2025-10", "2025-11", "2025-12", "2026-01", "2026-02", "2026-03"].map((m) =>
+          fact("t1", "timmar", "MBAB", m, 10),
+        ),
+        ...["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"].map((m) =>
+          fact("t1", "timmar", "MBAB", m, 10),
+        ),
+        fact("t0", "timmar", "MBAB", "2025-08", 40),
+        fact("t0", "timmar", "MBAB", "2025-09", 40),
+      ],
+    });
+    const r = await run(s, {
+      metricKeys: ["timmar"],
+      period: { grain: "r12", anchor: "2026-09" },
+      company: "ALL",
+      compare: ["prev_year"],
+    });
+    expect(r.total.coverage).toEqual({ withData: 12, expected: 12 });
+    expect(r.total.compare.prev_year?.coverage).toEqual({ withData: 2, expected: 12 });
   });
 
   it("compares a quarter with the previous quarter and the same quarter last year", async () => {
@@ -1000,6 +1034,7 @@ describe("comparisons", () => {
       deltaPct: null,
       deltaPp: null,
       label: "augusti 2026",
+      coverage: { withData: 1, expected: 1 },
     });
     expect(r.total.compare.prev_year).toEqual({
       value: null,
@@ -1007,6 +1042,7 @@ describe("comparisons", () => {
       deltaPct: null,
       deltaPp: null,
       label: "september 2025",
+      coverage: { withData: 0, expected: 1 },
     });
   });
 
@@ -1151,6 +1187,7 @@ describe("comparisons", () => {
       deltaPct: 20,
       deltaPp: null,
       label: "augusti 2026",
+      coverage: { withData: 1, expected: 1 },
     });
     expect(r.groups[3]?.coverage).toEqual(r.total.coverage);
     expect(r.total.value).toBe(150);

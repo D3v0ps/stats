@@ -102,6 +102,11 @@ export interface CompareCell {
   deltaPp: number | null;
   /** Window label of the comparison, e.g. "aug 2026", "kv 3 2025", "budget". */
   label: string;
+  /**
+   * Months of the comparison window with published data (budget: budget data). Below its
+   * length the change is not like for like: twelve months against ten read as +44 %.
+   */
+  coverage?: Coverage;
 }
 
 export interface ValueCell {
