@@ -4,6 +4,7 @@ import { factsContentHash } from "@/lib/ingest/run";
 import {
   excludeMonths,
   formatMonthSpan,
+  monthGuard,
   monthOptions,
   monthsAfterExport,
   openMonths,
@@ -167,5 +168,105 @@ describe("month options and spans", () => {
 
   it("gives today's date in Stockholm", () => {
     expect(todayInStockholm(new Date("2026-09-30T23:30:00Z"))).toBe("2026-10-01");
+  });
+});
+
+describe("monthGuard", () => {
+  // An invoice export by service month: Jan–Sep 2026 are whole months, plus a few late
+  // invoices for old periods and the first rows of a month that has not ended (synthetic).
+  const amounts: Record<string, [number, number]> = {
+    "2023-11": [3120, 2],
+    "2025-12": [800, 1],
+    "2026-01": [100_000, 40],
+    "2026-02": [120_000, 42],
+    "2026-03": [90_000, 38],
+    "2026-04": [110_000, 41],
+    "2026-05": [95_000, 39],
+    "2026-06": [105_000, 40],
+    "2026-07": [60_000, 30],
+    "2026-08": [100_000, 40],
+    "2026-09": [115_000, 44],
+    "2026-10": [4_000, 3],
+  };
+  let row = 2;
+  const facts = Object.entries(amounts).flatMap(([month, [value, rows]]) => {
+    const sourceRows = Array.from({ length: rows }, () => row++);
+    return [
+      { metricKey: "af_intakt", company: "MBAB" as const, month, dims: {}, value, sourceRows },
+      {
+        metricKey: "fakturerade_deltagare",
+        company: "MBAB" as const,
+        month,
+        dims: {},
+        value: rows,
+        sourceRows,
+      },
+    ];
+  });
+  const months = Object.keys(amounts);
+  const invoices = result(months, {
+    datasetKey: "wb_ordrar",
+    companies: ["MBAB"],
+    slices: months.map((month) => ({ company: "MBAB" as const, month })),
+    facts,
+    totals: facts.map(({ metricKey, company, month, value }) => ({
+      metricKey,
+      company,
+      month,
+      value,
+    })),
+  });
+  const units = { af_intakt: "kr", fakturerade_deltagare: "st" } as const;
+
+  it("leaves out stray months and months that have not ended, with the reason", () => {
+    expect(monthGuard(invoices, [], NOW, units)).toEqual([
+      {
+        month: "2023-11",
+        reason: "stray",
+        note: "nov 2023: 2 rader, 3\u00a0120\u00a0kr – enstaka rader utanför filens huvudperiod, till exempel sena fakturor för en äldre period. Tas inte med.",
+      },
+      {
+        month: "2025-12",
+        reason: "stray",
+        note: "dec 2025: 1 rad, 800\u00a0kr – enstaka rader utanför filens huvudperiod, till exempel sena fakturor för en äldre period. Tas inte med.",
+      },
+      {
+        month: "2026-10",
+        reason: "open",
+        note: "okt 2026: månaden är inte slut, så siffrorna är ofullständiga. Tas inte med.",
+      },
+    ]);
+    // A month inside the main run is kept even when it is a weaker one (July).
+    expect(monthGuard(invoices, [], NOW).map((g) => g.month)).not.toContain("2026-07");
+  });
+
+  it("leaves out a month with much less than is published, and says the published one stays", () => {
+    const published = [
+      { metricKey: "af_intakt", month: "2026-02", value: 300_000 },
+      { metricKey: "af_intakt", month: "2026-03", value: 100_000 },
+      { metricKey: "af_intakt", month: "2023-11", value: 50_000 },
+    ];
+    const guard = monthGuard(invoices, published, NOW, units);
+    expect(guard.map((g) => [g.month, g.reason])).toEqual([
+      ["2023-11", "thin"],
+      ["2025-12", "stray"],
+      ["2026-02", "thin"],
+      ["2026-10", "open"],
+    ]);
+    expect(guard[2]?.note).toBe(
+      "feb 2026: 120\u00a0000\u00a0kr mot 300\u00a0000\u00a0kr publicerat – filen verkar bara ha en del av månaden. Tas inte med (det publicerade värdet behålls).",
+    );
+    // 90 000 against 100 000 published is a correction, not a partial month.
+    expect(guard.map((g) => g.month)).not.toContain("2026-03");
+  });
+
+  it("checks a single month, ledger files and lists for open months only", () => {
+    expect(monthGuard(result(["2026-09"]), [], NOW)).toEqual([]);
+    const ledger = { ...invoices, ledger: { rows: [], accounts: [], objects: [] } };
+    expect(monthGuard(ledger as unknown as IngestResult, [], NOW).map((g) => g.reason)).toEqual([
+      "open",
+    ]);
+    const list = { ...invoices, asOfDate: "2026-09-30" };
+    expect(monthGuard(list, [], NOW).map((g) => g.month)).toEqual(["2026-10"]);
   });
 });

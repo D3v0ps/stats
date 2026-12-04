@@ -116,6 +116,14 @@ reconciles every account with #RES.
 "Current" = rows whose `upload_id` has an `upload_slices` row with `is_current` for the same
 company and month (and the upload's scenario).
 
+Because a publish replaces whole slices, the review leaves months out by default when they
+would replace complete numbers with partial ones (`monthGuard`, `src/lib/import-ui/months.ts`):
+months that have not ended, months whose total for one of the file's metrics is under half of
+the published total (read through `metric_monthly` before anything is staged), and stray months
+far from the file's main run of months (under 5 % of a typical month). Each comes with a
+"Ta med" checkbox and the reason. SIE files and participant/employment lists get the open-month
+rule only.
+
 ### Periods, reports, audit
 
 - `period_status(company_id, month date, closed_at, pk(company_id, month))` – optional manual close.

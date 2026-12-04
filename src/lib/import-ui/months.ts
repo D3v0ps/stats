@@ -1,9 +1,9 @@
 // Month handling around review: months that have not ended yet, months after a
 // file's export date, the export date suggestion for cases files, and the
 // month list offered in the period chip.
-import type { CompanyCode, IngestResult } from "@/lib/contracts";
+import type { CompanyCode, IngestResult, Unit } from "@/lib/contracts";
 import { parseDateSv } from "@/lib/core/dates-sv";
-import { formatNumber } from "@/lib/core/format-sv";
+import { formatNumber, formatValue } from "@/lib/core/format-sv";
 import { sha256Hex } from "@/lib/core/hash";
 import { addMonths, currentMonth, dateToMonth, formatMonthShort, isMonth } from "@/lib/core/month";
 import { factsContentHash } from "@/lib/ingest/run";
@@ -59,6 +59,151 @@ export function withoutMonths(result: IngestResult, months: readonly string[]): 
     companies: COMPANY_ORDER.filter((c) => slices.some((s) => s.company === c)),
   };
   if (result.ledger) out.ledger = { ...result.ledger, rows: result.ledger.rows.filter(keep) };
+  return out;
+}
+
+// ---- Month guard -------------------------------------------------------------------
+//
+// Publishing replaces whole months (slices). A month a file holds only part of would
+// overwrite complete published numbers, so such months are left out by default and the
+// review explains why: months that have not ended, months with much less than is published,
+// and stray months (a few late invoices for an old period) far from the file's main run.
+
+export type MonthGuardReason = "open" | "thin" | "stray";
+
+export interface MonthGuardEntry {
+  month: string;
+  reason: MonthGuardReason;
+  /** Swedish explanation for the review, starting with the month. */
+  note: string;
+}
+
+/** A metric's current published total for a month, summed over the upload's companies. */
+export interface PublishedMonthTotal {
+  metricKey: string;
+  month: string;
+  value: number;
+}
+
+/** A month with less than this share of a published total looks partial. */
+export const THIN_SHARE = 0.5;
+/** A month outside the main run with less than this share of a typical month is a stray. */
+export const STRAY_SHARE = 0.05;
+
+type MonthValues = Map<string, Map<string, number>>;
+
+function byMetricAndMonth(rows: readonly { metricKey: string; month: string; value: number }[]) {
+  const out: MonthValues = new Map();
+  for (const r of rows) {
+    const months = out.get(r.metricKey) ?? new Map<string, number>();
+    months.set(r.month, (months.get(r.month) ?? 0) + r.value);
+    out.set(r.metricKey, months);
+  }
+  return out;
+}
+
+/** The month size that half of the total sits at or above: a typical month of the main run. */
+function typicalSize(values: readonly number[]): number {
+  const sizes = values.map(Math.abs).sort((a, b) => b - a);
+  const half = sizes.reduce((s, v) => s + v, 0) / 2;
+  let seen = 0;
+  for (const v of sizes) {
+    seen += v;
+    if (seen >= half) return v;
+  }
+  return 0;
+}
+
+/** The longest run of consecutive months (the later one on a tie). */
+function longestRun(months: readonly string[]): Set<string> {
+  let best: string[] = [];
+  let run: string[] = [];
+  for (const m of [...months].sort()) {
+    const prev = run[run.length - 1];
+    run = prev !== undefined && addMonths(prev, 1) === m ? [...run, m] : [m];
+    if (run.length >= best.length) best = run;
+  }
+  return new Set(best);
+}
+
+/**
+ * Months to leave out of a publish by default, each with its reason (see above). Ledger
+ * files (SIE) and participant or employment lists (an export date) are checked for open
+ * months only: a month's result can rightly be small, and a list's months are all computed
+ * from the whole list. `units` (metric key -> unit) formats the amounts in the notes.
+ */
+export function monthGuard(
+  result: Pick<IngestResult, "slices" | "totals" | "facts" | "ledger" | "asOfDate">,
+  published: readonly PublishedMonthTotal[],
+  now: Date,
+  units: Readonly<Record<string, Unit>> = {},
+): MonthGuardEntry[] {
+  const months = resultMonths(result);
+  const current = currentMonth(now);
+  const staged = byMetricAndMonth(result.totals);
+  const before = byMetricAndMonth(published);
+  // Amounts first: the note names the metric a reader recognises most easily.
+  const metrics = [...staged.keys()].sort(
+    (a, b) => Number(units[b] === "kr") - Number(units[a] === "kr") || (a < b ? -1 : 1),
+  );
+  const show = (key: string, value: number) => {
+    const unit = units[key];
+    return unit ? formatValue(value, unit) : formatNumber(value);
+  };
+  const rows = new Map<string, Set<number>>();
+  for (const f of result.facts) {
+    const set = rows.get(f.month) ?? new Set<number>();
+    for (const r of f.sourceRows) set.add(r);
+    rows.set(f.month, set);
+  }
+  const hasPublished = (month: string) =>
+    [...before.values()].some((m) => (m.get(month) ?? 0) !== 0);
+  const keeps = (month: string) => (hasPublished(month) ? " (det publicerade värdet behålls)" : "");
+
+  // A month's size is its main metric (an amount when there is one): a count of distinct
+  // participants stays sizeable for a month that holds a few late invoices.
+  const main = metrics[0];
+  const mainValues = main === undefined ? new Map<string, number>() : staged.get(main)!;
+  const typical = typicalSize([...mainValues.values()]);
+  const small = (month: string) =>
+    typical > 0 && Math.abs(mainValues.get(month) ?? 0) < STRAY_SHARE * typical;
+  const mainRun = longestRun(months.filter((m) => !small(m)));
+
+  const out: MonthGuardEntry[] = [];
+  for (const month of months) {
+    const label = formatMonthShort(month);
+    if (month >= current) {
+      out.push({
+        month,
+        reason: "open",
+        note: `${label}: månaden är inte slut, så siffrorna är ofullständiga. Tas inte med${keeps(month)}.`,
+      });
+      continue;
+    }
+    if (result.ledger || result.asOfDate !== undefined) continue;
+    const stagedOf = (k: string) => staged.get(k)?.get(month) ?? 0;
+    const publishedOf = (k: string) => before.get(k)?.get(month) ?? 0;
+    const thin = metrics.find(
+      (k) => publishedOf(k) !== 0 && Math.abs(stagedOf(k)) < THIN_SHARE * Math.abs(publishedOf(k)),
+    );
+    if (thin !== undefined) {
+      out.push({
+        month,
+        reason: "thin",
+        note: `${label}: ${show(thin, stagedOf(thin))} mot ${show(thin, publishedOf(thin))} publicerat – filen verkar bara ha en del av månaden. Tas inte med${keeps(month)}.`,
+      });
+      continue;
+    }
+    // Small months are never part of the main run, which only needs to exist.
+    if (mainRun.size > 0 && small(month)) {
+      const n = rows.get(month)?.size ?? 0;
+      out.push({
+        month,
+        reason: "stray",
+        note: `${label}: ${formatNumber(n)} ${n === 1 ? "rad" : "rader"}, ${show(main!, stagedOf(main!))} – enstaka rader utanför filens huvudperiod, till exempel sena fakturor för en äldre period. Tas inte med${keeps(month)}.`,
+      });
+    }
+  }
   return out;
 }
 

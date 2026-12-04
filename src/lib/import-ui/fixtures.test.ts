@@ -4,6 +4,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ImportTemplate, IngestResult, TemplateConfig } from "@/lib/contracts";
 import { migrateConfig, fillNewColumns } from "./drift";
+import { monthGuard } from "./months";
 import {
   IngestService,
   type ApplyResponse,
@@ -183,6 +184,20 @@ describe("fixture files through the mapping helpers", () => {
     for (const t of templatesOf("budget_2026.xlsx"))
       facts.push(...(await apply("budget_2026.xlsx", t)).facts);
     expectTruth(facts, truthOf("budget_2026.xlsx"), "budget_2026.xlsx");
+  });
+
+  it("leaves no month of a fixture out by default apart from open ones", async () => {
+    // The synthetic files hold whole months; the month guard must not take them for partial.
+    const now = new Date("2026-12-15T12:00:00Z");
+    for (const f of withTemplates) {
+      for (const template of templatesOf(f.file)) {
+        const guarded = monthGuard(await apply(f.file, template), [], now);
+        expect(
+          guarded.filter((g) => g.reason !== "open"),
+          f.file,
+        ).toEqual([]);
+      }
+    }
   });
 
   it("never lets removed columns reach the preview", async () => {

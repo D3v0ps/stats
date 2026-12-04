@@ -1,18 +1,29 @@
 "use client";
 
-// Review of one file before publishing: months that have not ended are left
-// out by default, unknown dimension values are resolved, the upload is staged
-// in chunks (progress bar), then compared with published data. Publish or
-// discard; nothing is visible to anyone until "Godkänn och publicera".
+// Review of one file before publishing: months that have not ended, months with
+// much less than is published and stray months are left out by default (the
+// month guard, checked against published totals before anything is staged),
+// unknown dimension values are resolved, the upload is staged in chunks
+// (progress bar), then compared with published data. Publish or discard;
+// nothing is visible to anyone until "Godkänn och publicera".
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { FactRow, IngestResult, TemplateConfig } from "@/lib/contracts";
 import { COMPANY_FILTER_LABELS } from "@/lib/contracts";
 import { formatNumber } from "@/lib/core/format-sv";
+import { formatMonthShort } from "@/lib/core/month";
 import type { ReviewComparison } from "@/lib/db/repo/uploads";
 import { budgetSummaryLines } from "@/lib/import-ui/budget";
 import { progressPercent } from "@/lib/import-ui/chunking";
-import { excludeMonths, formatMonthSpan, openMonths, resultMonths } from "@/lib/import-ui/months";
+import {
+  excludeMonths,
+  formatMonthSpan,
+  monthGuard,
+  openMonths,
+  resultMonths,
+  type MonthGuardEntry,
+  type PublishedMonthTotal,
+} from "@/lib/import-ui/months";
 import type { QueueItem } from "@/lib/import-ui/queue";
 import {
   LEDGER_MIN_DEVIATION_KR,
@@ -38,6 +49,7 @@ import {
   createUploadAction,
   discardUploadAction,
   ensureValuesAction,
+  publishedTotalsAction,
   publishUploadAction,
   stageFactsAction,
   stageLedgerAction,
@@ -107,6 +119,19 @@ export function ReviewPanel({
   const uploadRef = useRef<string | null>(null);
   const runRef = useRef(0);
   const open = useMemo(() => openMonths(result, now), [result, now]);
+  const units = useMemo(
+    () => Object.fromEntries(catalog.metrics.map((m) => [m.key, m.unit])),
+    [catalog.metrics],
+  );
+  // Months the guard leaves out (null until the published totals are in), and those of them
+  // the user ticked back in.
+  const [guard, setGuard] = useState<MonthGuardEntry[] | null>(null);
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  const guarded = useMemo(() => guard?.filter((g) => g.reason !== "open") ?? [], [guard]);
+  const guardedOut = useMemo(
+    () => (guard === null ? null : guarded.filter((g) => !kept.has(g.month)).map((g) => g.month)),
+    [guard, guarded, kept],
+  );
   const dimensionLabels = useMemo(
     () => Object.fromEntries(catalog.dimensions.map((d) => [d.key, d.label])),
     [catalog.dimensions],
@@ -204,16 +229,46 @@ export function ReviewPanel({
     [dimensionLabels, rememberValues, stage],
   );
 
-  // (Re)start whenever the month choice changes or the user asks to try again.
+  // The published totals the month guard compares with, read before anything is staged.
   useEffect(() => {
     if (alreadyPublished) return;
+    let cancelled = false;
+    void (async () => {
+      let published: PublishedMonthTotal[] = [];
+      const months = resultMonths(result);
+      const metricKeys = [...new Set(result.totals.map((t) => t.metricKey))];
+      const compared = !result.ledger && result.asOfDate === undefined;
+      if (compared && months.length > 1 && metricKeys.length > 0 && result.companies.length > 0) {
+        try {
+          const r = await publishedTotalsAction({
+            metricKeys,
+            companies: result.companies,
+            scenario: result.scenario,
+            from: months[0]!,
+            to: months[months.length - 1]!,
+          });
+          if (r.ok) published = r.data;
+        } catch {
+          // Without published totals only open and stray months are left out.
+        }
+      }
+      if (!cancelled) setGuard(monthGuard(result, published, now, units));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [result, now, units, alreadyPublished]);
+
+  // (Re)start whenever the month choice changes or the user asks to try again.
+  useEffect(() => {
+    if (alreadyPublished || guardedOut === null) return;
     const run = ++runRef.current;
     void (async () => {
       try {
         await discardStaged();
         if (run !== runRef.current) return;
         setPhase({ kind: "preparing" });
-        const eff = await excludeMonths(result, includeOpen ? [] : open);
+        const eff = await excludeMonths(result, [...(includeOpen ? [] : open), ...guardedOut]);
         if (run !== runRef.current) return;
         setEffective(eff);
         if (eff.slices.length === 0 || (eff.facts.length === 0 && !eff.ledger?.rows.length)) {
@@ -236,6 +291,7 @@ export function ReviewPanel({
     result,
     includeOpen,
     open,
+    guardedOut,
     restart,
     alreadyPublished,
     discardStaged,
@@ -405,6 +461,47 @@ export function ReviewPanel({
         </label>
       ) : null}
 
+      {guarded.length > 0 && phase.kind !== "published" ? (
+        <details
+          open={guarded.length <= 3}
+          className="rounded-lg bg-ljusgra-100 p-3 text-sm"
+          data-testid="month-guard"
+        >
+          <summary className="cursor-pointer font-medium">
+            {guarded.length === 1
+              ? "En månad ser ofullständig ut"
+              : `${formatNumber(guarded.length)} månader ser ofullständiga ut`}{" "}
+            och lämnas utanför om du inte väljer annat.
+          </summary>
+          <div className="flex flex-col gap-3 pt-3">
+            {guarded.map((g) => (
+              <label key={g.month} className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 accent-antracit"
+                  checked={kept.has(g.month)}
+                  disabled={busyPhase}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setKept((prev) => {
+                      const next = new Set(prev);
+                      if (on) next.add(g.month);
+                      else next.delete(g.month);
+                      return next;
+                    });
+                  }}
+                  data-testid={`include-month-${g.month}`}
+                />
+                <span>
+                  Ta med {formatMonthShort(g.month)}
+                  <span className="block text-muted-foreground">{g.note}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </details>
+      ) : null}
+
       {summaryLines ? (
         <p
           className="rounded-lg border-l-4 border-bla bg-ljusgra-100 p-3 text-sm"
@@ -464,7 +561,9 @@ export function ReviewPanel({
           <p className="text-sm">
             {result.facts.length === 0 && !result.ledger?.rows.length
               ? "Filen gav inga siffror att publicera. Kontrollera mallen eller valen för filen."
-              : "Det finns inga avslutade månader att publicera i filen."}
+              : guardedOut && guardedOut.length > 0
+                ? "Inga månader är kvar att publicera. Kryssa i de månader som ska tas med."
+                : "Det finns inga avslutade månader att publicera i filen."}
           </p>
         ) : null}
         {phase.kind === "error" ? (
