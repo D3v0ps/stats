@@ -6,6 +6,7 @@ import type { ColumnMapping } from "@/lib/contracts";
 import { xlsxBytes } from "@/lib/ingest/testing/workbooks";
 import { IngestService, type InspectResponse } from "./ingest-service";
 import { hasBlockingProblems, initialMapping, validateMapping } from "./mapping";
+import { suggestDataset } from "./suggest-dataset";
 import { SEED_CATALOG } from "./test-fixtures";
 
 type Row = (string | number | null)[];
@@ -130,6 +131,7 @@ const byColumn = (suggestions: ColumnMapping[]) =>
 describe("monthly pack exports mapped from scratch", () => {
   it("sick leave: hours to sjuktimmar, labels over ids, the consultant by id, names removed", async () => {
     const res = await inspect(SJUK_HEADER, sjukRows, "ip_franvaro");
+    expect(suggestDataset(res.signature)).toBe("ip_franvaro");
     const s = byColumn(res.suggestions);
     expect(s["frånvarotimmar"]).toMatchObject({ usage: "measure", metricKey: "sjuktimmar" });
     expect(s.datum).toMatchObject({ usage: "period" });
@@ -147,6 +149,7 @@ describe("monthly pack exports mapped from scratch", () => {
 
   it("Månadsavstämning: inkomst, lön and kostnad to their own metrics; derived figures left out", async () => {
     const res = await inspect(MANADS_HEADER, manadsRows, "ip_fakturering");
+    expect(suggestDataset(res.signature)).toBe("ip_fakturering");
     const s = byColumn(res.suggestions);
     expect(s.inkomst).toMatchObject({ usage: "measure", metricKey: "fakturerat_ip" });
     expect(s["lön"]).toMatchObject({ usage: "measure", metricKey: "lonekostnad" });
@@ -164,6 +167,7 @@ describe("monthly pack exports mapped from scratch", () => {
 
   it("Workbuster: the amount excluding VAT only; ids, VAT, grade and coaches left out", async () => {
     const res = await inspect(WB_HEADER, wbRows, "wb_ordrar");
+    expect(suggestDataset(res.signature)).toBe("wb_ordrar");
     const s = byColumn(res.suggestions);
     expect(s["fakturerat belopp (exkl. moms)"]).toMatchObject({
       usage: "measure",
@@ -187,5 +191,13 @@ describe("monthly pack exports mapped from scratch", () => {
     });
     expect(s["ansvarig coach"]).toMatchObject({ personal: true, keep: false });
     expect(hasBlockingProblems(mapped(res, "wb_ordrar").problems)).toBe(false);
+  });
+});
+
+describe("suggestDataset", () => {
+  it("leaves other reports without a guess", () => {
+    expect(suggestDataset(["kund", "uppdrag", "anställnings id", "datum", "timmar"])).toBeNull();
+    expect(suggestDataset(["gen-nummer", "startdatum", "avbrottsorsak"])).toBeNull();
+    expect(suggestDataset(["kund", "fakturerat belopp", "lönekostnad"])).toBe("ip_fakturering");
   });
 });

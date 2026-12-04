@@ -14,6 +14,7 @@ import type { InspectResponse, PreviewResponse } from "@/lib/import-ui/ingest-se
 import {
   addCounter,
   datasetKind,
+  defaultTemplateName,
   fromTemplateConfig,
   hasBlockingProblems,
   headerRowFromInput,
@@ -32,6 +33,7 @@ import {
 import type { QueueItem } from "@/lib/import-ui/queue";
 import { aliasTablesFromDictionary, type DictionaryEntry } from "@/lib/import-ui/review";
 import { lookupDimensions } from "@/lib/import-ui/steps";
+import { suggestDataset } from "@/lib/import-ui/suggest-dataset";
 import {
   canRedo,
   canUndo,
@@ -109,7 +111,7 @@ export function MappingView(props: MappingViewProps) {
     void (async () => {
       const { base: b, catalog: c } = setup.current;
       const datasetKey = b.kind === "update" ? b.template.datasetKey : null;
-      const res = await client().call({
+      let res = await client().call({
         op: "inspect",
         fileId: item.fileId,
         sheetHint: sheet,
@@ -120,6 +122,26 @@ export function MappingView(props: MappingViewProps) {
       if (!res.ok) {
         setLoadError(res.error);
         return;
+      }
+      // A new report whose headers name its dataset starts with it picked and suggested.
+      let guessed: UploadCatalog["datasets"][number] | undefined;
+      if (b.kind === "new") {
+        const key = suggestDataset(res.signature);
+        const dataset = c.datasets.find((d) => d.key === key && d.kind !== "ledger");
+        if (dataset) {
+          const again = await client().call({
+            op: "inspect",
+            fileId: item.fileId,
+            sheetHint: sheet,
+            headerRow,
+            datasetKey: dataset.key,
+          });
+          if (cancelled) return;
+          if (again.ok) {
+            res = again;
+            guessed = dataset;
+          }
+        }
       }
       let state: MappingState;
       let m: Migration | null = null;
@@ -141,9 +163,12 @@ export function MappingView(props: MappingViewProps) {
         });
         if (b.diff) state = fillNewColumns(state, res.suggestions, b.diff.added);
       } else {
+        const multiSheet = res.sheets.filter((s) => !s.hidden).length > 1;
         state = initialMapping(res.columns, res.suggestions, {
-          datasetKey: null,
-          templateName: "",
+          datasetKey: guessed?.key ?? null,
+          templateName: guessed
+            ? defaultTemplateName(guessed.name, multiSheet ? res.sheetName : undefined)
+            : "",
           catalog: c,
         });
       }
