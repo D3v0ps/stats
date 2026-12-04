@@ -57,6 +57,13 @@ describe("missing columns", () => {
     expect(r.issues[0]).toMatchObject({ sourceRow: 0, column: "x", severity: "error" });
     expect(r.issues[0]!.message).toMatch(/^Steg 1 \(.+\): kolumnen "x" finns inte\.$/);
   });
+
+  it("drops a missing column without a header quietly (a notes column this file lacks)", () => {
+    const t = table(["a", "b"], [["1", "2"]]);
+    const r = run(t, { op: "drop", column: "kolumn k" });
+    expect(r.table).toBe(t);
+    expect(r.issues).toEqual([]);
+  });
 });
 
 describe("rename", () => {
