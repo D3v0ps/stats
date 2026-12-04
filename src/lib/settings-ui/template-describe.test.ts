@@ -16,6 +16,41 @@ const ctx: DescribeContext = {
   dimensionLabels: { kund: "Kund", verksamhet: "Verksamhet" },
 };
 
+describe("describeTemplate – distinct counters", () => {
+  it("names the counted column and says the ids are not stored", () => {
+    const config = TemplateConfigSchema.parse({
+      kind: "table",
+      columns: [
+        { column: "ref", type: "text", usage: "case_key" },
+        { column: "belopp", type: "amount", usage: "measure", metricKey: "af_intakt" },
+      ],
+      counters: [
+        { metricKey: "sjukpass", kind: "count_rows" },
+        {
+          metricKey: "aktiva_deltagare",
+          kind: "count_distinct",
+          column: "ref",
+          positiveOf: "af_intakt",
+        },
+      ],
+      period: { kind: "per_upload" },
+      company: { kind: "fixed", company: "MBAB" },
+    });
+    const d = describeTemplate(config, {
+      ...ctx,
+      metricNames: { ...ctx.metricNames, af_intakt: "AF-ersättning" },
+    });
+    expect(d.columns[0]).toMatchObject({ column: "ref", usage: "Id (räknas, sparas inte)" });
+    expect(d.settings.slice(-2)).toEqual([
+      { label: "Räknar rader", value: "Sjukpass" },
+      {
+        label: "Räknar unika",
+        value: "Aktiva deltagare: unika värden i ”ref” med AF-ersättning över noll (sparas inte)",
+      },
+    ]);
+  });
+});
+
 describe("describeStep", () => {
   const cases: [Step, string, string][] = [
     [{ op: "rename", column: "kundnamn", to: "kund" }, "Byt namn", "”kundnamn” heter nu ”kund”"],
@@ -81,6 +116,33 @@ describe("describeStep", () => {
       { op: "constant", column: "verksamhet", value: "Bemanning" },
       "Fast värde",
       "Ny kolumn ”verksamhet” med värdet ”Bemanning”",
+    ],
+    [
+      {
+        op: "classify",
+        column: "projekt",
+        into: "verksamhet",
+        rules: [
+          { operator: "contains", value: "rom2", label: "ROM2" },
+          { operator: "starts_with", value: "kvl", label: "KVL" },
+        ],
+        otherwise: "keep",
+        caseSensitive: false,
+      },
+      "Kategorisera",
+      "”projekt” sorteras i den nya kolumnen ”verksamhet”: innehåller ”rom2” → ROM2; börjar med ”kvl” → KVL; övriga behåller sitt värde",
+    ],
+    [
+      {
+        op: "classify",
+        column: "orsak",
+        into: "orsak",
+        rules: [{ operator: "equals", value: "SJUK", label: "Sjuk" }],
+        otherwise: "empty",
+        caseSensitive: true,
+      },
+      "Kategorisera",
+      "”orsak” sorteras: är ”SJUK” → Sjuk; övriga lämnas tomma, skiftlägeskänsligt",
     ],
   ];
 

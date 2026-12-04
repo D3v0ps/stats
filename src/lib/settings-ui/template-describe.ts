@@ -6,6 +6,8 @@ import {
   COLUMN_TYPE_LABELS,
   COLUMN_USAGE_LABELS,
   type CasesConfig,
+  type ClassifyOperator,
+  type Counter,
   type Step,
   type TemplateConfig,
 } from "@/lib/contracts/pipeline";
@@ -62,6 +64,13 @@ const CLEAN_LABELS: Record<Extract<Step, { op: "clean" }>["as"], string> = {
   hours: "timmar",
   percent: "procent",
   trim: "text (tar bort extra mellanslag)",
+};
+
+const CLASSIFY_LABELS: Record<ClassifyOperator, string> = {
+  contains: "innehåller",
+  starts_with: "börjar med",
+  ends_with: "slutar med",
+  equals: "är",
 };
 
 export function describeStep(step: Step, ctx: DescribeContext): DescribedStep {
@@ -126,6 +135,19 @@ export function describeStep(step: Step, ctx: DescribeContext): DescribedStep {
       return { label, detail: `Talen i ${q(step.column)} byter tecken` };
     case "constant":
       return { label, detail: `Ny kolumn ${q(step.column)} med värdet ${q(step.value)}` };
+    case "classify": {
+      const target = step.into === step.column ? "" : ` i den nya kolumnen ${q(step.into)}`;
+      const rules = step.rules
+        .map((r) => `${CLASSIFY_LABELS[r.operator]} ${q(r.value)} → ${r.label}`)
+        .join("; ");
+      const rest =
+        step.otherwise === "empty" ? "övriga lämnas tomma" : "övriga behåller sitt värde";
+      const caseNote = step.caseSensitive ? ", skiftlägeskänsligt" : "";
+      return {
+        label,
+        detail: `${q(step.column)} sorteras${target}: ${rules}; ${rest}${caseNote}`,
+      };
+    }
   }
 }
 
@@ -236,10 +258,28 @@ export function describeTemplate(
         value: BUDGET_SIGN_LABELS[config.budgetSign ?? "ledger"],
       });
     }
-    if (config.counters.length > 0) {
+    const metric = (key: string) => ctx.metricNames[key] ?? key;
+    const rowCounters = config.counters.filter((c) => c.kind === "count_rows");
+    if (rowCounters.length > 0) {
       settings.push({
         label: "Räknar rader",
-        value: config.counters.map((c) => ctx.metricNames[c.metricKey] ?? c.metricKey).join(", "),
+        value: rowCounters.map((c) => metric(c.metricKey)).join(", "),
+      });
+    }
+    const distinctCounters = config.counters.filter(
+      (c): c is Extract<Counter, { kind: "count_distinct" }> => c.kind === "count_distinct",
+    );
+    if (distinctCounters.length > 0) {
+      settings.push({
+        label: "Räknar unika",
+        value: distinctCounters
+          .map(
+            (c) =>
+              `${metric(c.metricKey)}: unika värden i ${q(c.column)}${
+                c.positiveOf ? ` med ${metric(c.positiveOf)} över noll` : ""
+              } (sparas inte)`,
+          )
+          .join(", "),
       });
     }
   } else {

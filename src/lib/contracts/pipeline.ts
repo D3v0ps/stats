@@ -58,6 +58,19 @@ export const COLUMN_USAGE_LABELS: Record<ColumnUsage, string> = {
 };
 
 const col = z.string().min(1);
+/** Text with at least one non-space character. */
+const word = z.string().regex(/\S/u);
+
+export const ClassifyOperatorSchema = z.enum(["contains", "starts_with", "ends_with", "equals"]);
+export type ClassifyOperator = z.infer<typeof ClassifyOperatorSchema>;
+
+export const ClassifyRuleSchema = z.object({
+  operator: ClassifyOperatorSchema,
+  value: word,
+  /** The category written into the new column, e.g. "ROM2". */
+  label: word,
+});
+export type ClassifyRule = z.infer<typeof ClassifyRuleSchema>;
 
 export const StepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("rename"), column: col, to: col }),
@@ -118,6 +131,19 @@ export const StepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("negate"), column: col }),
   /** Add a column with a fixed value, e.g. Verksamhet = "Bemanning". */
   z.object({ op: z.literal("constant"), column: col, value: z.string() }),
+  /**
+   * Sort the values of `column` into categories in `into` (a new column, or `column` itself):
+   * the first matching rule gives the label. Whitespace is collapsed, and case ignored unless
+   * caseSensitive, before matching. Unmatched cells keep their value or become empty.
+   */
+  z.object({
+    op: z.literal("classify"),
+    column: col,
+    into: col,
+    rules: z.array(ClassifyRuleSchema).min(1),
+    otherwise: z.enum(["keep", "empty"]).default("keep"),
+    caseSensitive: z.boolean().default(false),
+  }),
 ]);
 export type Step = z.infer<typeof StepSchema>;
 export type StepOp = Step["op"];
@@ -138,11 +164,24 @@ export const ColumnMappingSchema = z.object({
 });
 export type ColumnMapping = z.infer<typeof ColumnMappingSchema>;
 
-/** Extra measures that count rows (e.g. number of sick shifts). */
-export const CounterSchema = z.object({
-  metricKey: MetricKeySchema,
-  kind: z.literal("count_rows"),
-});
+/** Extra measures that count rows or distinct ids instead of summing a column. */
+export const CounterSchema = z.discriminatedUnion("kind", [
+  /** One per row (e.g. number of sick shifts). */
+  z.object({ metricKey: MetricKeySchema, kind: z.literal("count_rows") }),
+  /**
+   * Distinct ids in `column` (usage case_key) per company, month and group, counted in the
+   * browser; the ids never leave it. With positiveOf an id counts only when its net amount of
+   * that measure in the month is above zero (credited to nothing = not counted). An id in
+   * several groups in one month is counted once, in the group with its largest amount, so
+   * the groups add up to the month's distinct count.
+   */
+  z.object({
+    metricKey: MetricKeySchema,
+    kind: z.literal("count_distinct"),
+    column: col,
+    positiveOf: MetricKeySchema.optional(),
+  }),
+]);
 export type Counter = z.infer<typeof CounterSchema>;
 
 export const PeriodSourceSchema = z.discriminatedUnion("kind", [

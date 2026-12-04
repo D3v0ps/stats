@@ -580,6 +580,192 @@ describe("aggregateTable – validation and personal data", () => {
   });
 });
 
+describe("aggregateTable – distinct counter", () => {
+  // Synthetic invoice rows: ref = participant reference (9 digits), amount = invoiced kr.
+  const COLS = ["ref", "projekt", "datum", "belopp", "bolag"];
+  const ORDERS: CellValue[][] = [
+    ["900000001", "ROM2", "2026-01-05", 1000, "MB AB"],
+    ["900000001", "ROM2", "2026-01-20", 500, "MB AB"], // same id twice in a group
+    ["900000002", "ROM2", "2026-01-05", 800, "MB AB"],
+    ["900000002", "ROM2", "2026-01-25", -800, "MB AB"], // credited to nothing
+    ["900000003", "ROM2", "2026-01-05", 300, "MB AB"], // in two groups: KVL has more
+    ["900000003", "KVL", "2026-01-06", 900, "MB AB"],
+    ["900000004", "KVL", "2026-01-07", 0, "MB AB"], // zero only
+    [" 900000005 ", "KVL", "2026-02-01", 400, "MB AB"],
+    [null, "KVL", "2026-02-02", 100, "MB AB"], // no id
+    ["900000001", "ROM2", "2026-02-03", 200, "MB AB"],
+    ["900000006", "ROM2", "2026-02-03", 50, "MBR"],
+  ];
+  const DISTINCT = {
+    metricKey: "fakturerade_deltagare",
+    kind: "count_distinct" as const,
+    column: "ref",
+    positiveOf: "af_intakt",
+  };
+  const cfg = (counter: Record<string, unknown> = DISTINCT, extra: ConfigInput["columns"] = []) =>
+    config({
+      columns: [
+        { column: "ref", type: "text", usage: "case_key" },
+        { column: "projekt", type: "text", usage: "dimension", dimensionKey: "verksamhet" },
+        { column: "datum", type: "date", usage: "period" },
+        { column: "belopp", type: "amount", usage: "measure", metricKey: "af_intakt" },
+        ...extra,
+      ],
+      counters: [counter] as ConfigInput["counters"],
+      company: { kind: "column", column: "bolag", mapping: {} },
+    });
+  const counts = (r: ReturnType<typeof aggregateTable>) =>
+    r.facts
+      .filter((f) => f.metricKey === "fakturerade_deltagare")
+      .map((f) => [f.company, f.month, f.dims.verksamhet, f.value]);
+
+  it("counts ids with a net amount above zero, each once, in its largest group", () => {
+    const r = aggregateTable(table(COLS, ORDERS), cfg(), noChoices);
+    expect(counts(r)).toEqual([
+      // Jan: 001 (ROM2), 003 (KVL, its larger amount); 002 credited to 0 and 004 at 0 are not counted.
+      ["MBAB", "2026-01", "KVL", 1],
+      ["MBAB", "2026-01", "ROM2", 1],
+      // Feb: 005 (trimmed) in KVL; the row without id only makes the group exist.
+      ["MBAB", "2026-02", "KVL", 1],
+      ["MBAB", "2026-02", "ROM2", 1],
+      ["MBR", "2026-02", "ROM2", 1],
+    ]);
+    expect(r.issues).toEqual([
+      {
+        sourceRow: 0,
+        column: "ref",
+        value: "",
+        message: '1 rader saknar värde i "ref" och räknas inte som unika.',
+        severity: "warning",
+      },
+    ]);
+    // The amounts are summed as usual next to the count.
+    expect(
+      r.facts
+        .filter((f) => f.metricKey === "af_intakt" && f.month === "2026-01")
+        .map((f) => [f.dims.verksamhet, f.value]),
+    ).toEqual([
+      ["KVL", 900],
+      ["ROM2", 1800],
+    ]);
+  });
+
+  it("makes the groups add up to the month's distinct count", () => {
+    const r = aggregateTable(table(COLS, ORDERS), cfg(), noChoices);
+    const jan = r.facts.filter(
+      (f) => f.metricKey === "fakturerade_deltagare" && f.month === "2026-01",
+    );
+    expect(jan.reduce((s, f) => s + f.value, 0)).toBe(2);
+  });
+
+  it("emits a zero for a group whose ids were all credited", () => {
+    const r = aggregateTable(
+      table(COLS, [
+        ["900000002", "ROM2", "2026-03-05", 800, "MB AB"],
+        ["900000002", "ROM2", "2026-03-25", -800, "MB AB"],
+      ]),
+      cfg(),
+      noChoices,
+    );
+    expect(counts(r)).toEqual([["MBAB", "2026-03", "ROM2", 0]]);
+  });
+
+  it("gives a tie to the group the id appeared in first", () => {
+    const r = aggregateTable(
+      table(COLS, [
+        ["900000007", "KVL", "2026-04-01", 100, "MB AB"],
+        ["900000007", "ROM2", "2026-04-02", 100, "MB AB"],
+      ]),
+      cfg(),
+      noChoices,
+    );
+    expect(counts(r)).toEqual([
+      ["MBAB", "2026-04", "KVL", 1],
+      ["MBAB", "2026-04", "ROM2", 0],
+    ]);
+  });
+
+  it("counts every id with a row when no amount is required", () => {
+    const r = aggregateTable(
+      table(COLS, ORDERS),
+      cfg({ metricKey: "fakturerade_deltagare", kind: "count_distinct", column: "ref" }),
+      noChoices,
+    );
+    // Jan: 001 ROM2 (2 rows), 002 ROM2 (2 rows), 003 tie 1-1 -> ROM2 (first), 004 KVL.
+    expect(counts(r).filter(([, m]) => m === "2026-01")).toEqual([
+      ["MBAB", "2026-01", "KVL", 1],
+      ["MBAB", "2026-01", "ROM2", 3],
+    ]);
+  });
+
+  it("never lets an id reach a fact, an issue or a skipped row", () => {
+    const cfgAsDimension = cfg(DISTINCT, [
+      { column: "ref", type: "text", usage: "dimension", dimensionKey: "ort" },
+    ]);
+    for (const c of [cfg(), cfgAsDimension]) {
+      const r = aggregateTable(table(COLS, ORDERS), c, noChoices);
+      const text = JSON.stringify(r);
+      for (const id of ["90000000", "900000001", "900000005"]) expect(text).not.toContain(id);
+      for (const f of r.facts) expect(Object.keys(f.dims)).toEqual(["verksamhet"]);
+    }
+    const r = aggregateTable(table(COLS, ORDERS), cfgAsDimension, noChoices);
+    expect(r.issues.map((i) => i.message)).toContain(
+      'Kolumnen "ref" räknas som id och kan inte grupperas på.',
+    );
+  });
+
+  it("reports a missing id column or an amount that is not read, and counts nothing", () => {
+    const missing = aggregateTable(
+      table(COLS, ORDERS),
+      cfg({ ...DISTINCT, column: "saknas" }),
+      noChoices,
+    );
+    expect(missing.issues.map((i) => i.message)).toEqual([
+      'Id-kolumnen "saknas" som ska räknas finns inte.',
+    ]);
+    expect(counts(missing)).toEqual([]);
+    const notRead = aggregateTable(
+      table(COLS, ORDERS),
+      cfg({ ...DISTINCT, positiveOf: "timmar" }),
+      noChoices,
+    );
+    expect(notRead.issues.map((i) => i.message)).toEqual([
+      'Måttet "timmar" som ska vara över noll läses inte in.',
+    ]);
+    expect(counts(notRead)).toEqual([]);
+  });
+
+  it("property: per month the groups sum to the distinct ids with a positive net", () => {
+    const rowArb = fc.record({
+      ref: fc.constantFrom("900000011", "900000012", "900000013", "900000014", ""),
+      projekt: fc.constantFrom("ROM2", "KVL", "KROM"),
+      datum: fc.constantFrom("2026-05-02", "2026-05-20", "2026-06-01"),
+      belopp: fc.integer({ min: -500, max: 500 }),
+    });
+    fc.assert(
+      fc.property(fc.array(rowArb, { maxLength: 30 }), (rows) => {
+        const t = table(
+          COLS,
+          rows.map((x) => [x.ref, x.projekt, x.datum, x.belopp, "MB AB"]),
+        );
+        const r = aggregateTable(t, cfg(), noChoices);
+        for (const month of ["2026-05", "2026-06"]) {
+          const net = new Map<string, number>();
+          for (const x of rows) {
+            if (x.ref === "" || !x.datum.startsWith(month)) continue;
+            net.set(x.ref, (net.get(x.ref) ?? 0) + x.belopp);
+          }
+          const expected = [...net.values()].filter((v) => v > 0).length;
+          const got = r.facts
+            .filter((f) => f.metricKey === "fakturerade_deltagare" && f.month === month)
+            .reduce((s, f) => s + f.value, 0);
+          expect(got).toBe(expected);
+        }
+      }),
+    );
+  });
+});
+
 describe("aggregateTable – property: facts preserve sums over any dimension subset", () => {
   const KUND = ["Acme", "Beta", "Gamma", ""];
   const ORT = ["Malmö", "Lund"];

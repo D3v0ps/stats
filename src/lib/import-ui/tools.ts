@@ -1,6 +1,13 @@
 // The mapping view's tools. Each tool is a small form that becomes one pipeline
-// Step (or, for "Räkna rader", a counter). Validation messages are plain Swedish.
-import { CounterSchema, StepSchema, type Counter, type Step } from "@/lib/contracts";
+// Step (or, for "Räkna rader" and "Räkna unika", a counter). Validation messages are
+// plain Swedish.
+import {
+  CounterSchema,
+  StepSchema,
+  type ClassifyOperator,
+  type Counter,
+  type Step,
+} from "@/lib/contracts";
 import { MONTH_ABBR_SV, MONTH_NAMES_SV } from "@/lib/core/month";
 import { parseDateSv } from "@/lib/core/dates-sv";
 import { normalizeHeader } from "@/lib/core/normalize";
@@ -10,6 +17,7 @@ export type ToolKind =
   | "merge"
   | "split"
   | "lookup"
+  | "classify"
   | "replace"
   | "clean"
   | "filter"
@@ -17,7 +25,8 @@ export type ToolKind =
   | "negate"
   | "constant"
   | "unpivot"
-  | "counter";
+  | "counter"
+  | "count_distinct";
 
 export interface ToolDefinition {
   kind: ToolKind;
@@ -42,6 +51,12 @@ export const TOOLS: readonly ToolDefinition[] = [
     label: "Översätt med uppslagstabell",
     description:
       "Byter stavningar och koder mot de namn som redan finns, till exempel ”Postnord” till ”PostNord AB”.",
+  },
+  {
+    kind: "classify",
+    label: "Kategorisera",
+    description:
+      "Sorterar värdena i grupper efter regler, till exempel alla projekt som innehåller ”ROM2” till ROM2.",
   },
   {
     kind: "replace",
@@ -84,6 +99,12 @@ export const TOOLS: readonly ToolDefinition[] = [
     label: "Räkna rader",
     description: "Räknar antalet rader som ett eget mått, till exempel antal pass.",
   },
+  {
+    kind: "count_distinct",
+    label: "Räkna unika",
+    description:
+      "Räknar hur många olika id som finns per månad, till exempel fakturerade deltagare. Id:na sparas aldrig.",
+  },
 ];
 
 export function toolDefinition(kind: ToolKind): ToolDefinition {
@@ -109,6 +130,16 @@ export interface ToolForm {
   nameColumn?: string;
   valueColumn?: string;
   metricKey?: string;
+  rules?: ClassifyRuleForm[];
+  otherwise?: "keep" | "empty";
+  /** Distinct ids count only with this measure's net amount above zero. */
+  positiveOf?: string;
+}
+
+export interface ClassifyRuleForm {
+  operator: ClassifyOperator;
+  value: string;
+  label: string;
 }
 
 export type ToolResult =
@@ -186,6 +217,29 @@ export function buildTool(kind: ToolKind, form: ToolForm, columns: readonly stri
       if (!form.dimension) return fail("Välj vilken uppslagstabell som ska användas.");
       return parsedStep({ op: "lookup", column: form.column, dimension: form.dimension });
     }
+    case "classify": {
+      const p = single();
+      if (p) return fail(p);
+      // The categories may replace the column itself.
+      const name = newNameProblem(form.into, columns, [form.column!]);
+      if (name) return fail(name);
+      const rules = (form.rules ?? [])
+        .map((r) => ({ operator: r.operator, value: r.value.trim(), label: r.label.trim() }))
+        .filter((r) => r.value !== "" || r.label !== "");
+      if (rules.length === 0) return fail("Lägg till minst en regel.");
+      const noValue = rules.find((r) => r.value === "");
+      if (noValue) return fail(`Skriv vilken text som ska ge kategorin ”${noValue.label}”.`);
+      const noLabel = rules.find((r) => r.label === "");
+      if (noLabel) return fail(`Skriv vilken kategori ”${noLabel.value}” ska bli.`);
+      return parsedStep({
+        op: "classify",
+        column: form.column,
+        into: form.into!.trim(),
+        rules,
+        otherwise: form.otherwise ?? "keep",
+        caseSensitive: false,
+      });
+    }
     case "replace": {
       const p = single();
       if (p) return fail(p);
@@ -244,6 +298,18 @@ export function buildTool(kind: ToolKind, form: ToolForm, columns: readonly stri
     case "counter": {
       if (!form.metricKey) return fail("Välj vilket mått raderna ska räknas som.");
       const r = CounterSchema.safeParse({ metricKey: form.metricKey, kind: "count_rows" });
+      return r.success ? { ok: true, counter: r.data } : fail("Måttet kan inte användas.");
+    }
+    case "count_distinct": {
+      const p = single();
+      if (p) return fail(p);
+      if (!form.metricKey) return fail("Välj vilket mått de unika värdena ska räknas som.");
+      const r = CounterSchema.safeParse({
+        metricKey: form.metricKey,
+        kind: "count_distinct",
+        column: form.column,
+        ...(form.positiveOf ? { positiveOf: form.positiveOf } : {}),
+      });
       return r.success ? { ok: true, counter: r.data } : fail("Måttet kan inte användas.");
     }
   }

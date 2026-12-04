@@ -77,6 +77,14 @@ stör inte), och Excels `sep=;`-rad överst används om den finns.
    - `exclude`: rader som ska bort enligt mappningen (testkunden, obemannade pass, makulerat).
      Ska vara samma regler som i appens mall – annars jämför man äpplen och päron.
    - `aliases`: stavningsvarianter → kanoniskt namn (`Postnord` → `PostNord AB`).
+   - `classify`: kategorier ur fritext, som mallens steg ”Kategorisera”: `{"column": "projekt",
+"into": "verksamhet", "rules": [{"contains": "rom2", "label": "ROM2"}, {"starts_with":
+"kvl", "label": "KVL"}], "otherwise": "keep"}`. Första regeln som passar gäller; mellanslag
+     och skiftläge spelar ingen roll. `"otherwise": "empty"` lämnar övriga tomma, så att en
+     `exclude`-regel med `"empty": true` på `into` tar bort dem (vitlista).
+   - `metrics`: `{"key": …, "sum": kolumn}`, `{"key": …, "count_rows": true}` eller
+     `{"key": …, "count_distinct": id-kolumn, "positive_of": beloppskolumn}` (unika id per
+     månad med nettobelopp över noll, räknade i den grupp där id:t har störst belopp).
    - `period`: `{"column": "datum"}`, `{"meta_regex": "..."}` (ur rubrikraderna),
      `{"filename_regex": "..."}` eller `{"fixed": "2026-09"}`.
    - `company`: `{"filename_regex": "_(MBAB|MBR)[_.]"}` eller `{"fixed": "MBAB"}`.

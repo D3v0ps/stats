@@ -18,6 +18,7 @@ export const STEP_LABELS: Record<StepOp, string> = {
   fill_down: "Fyll nedåt",
   negate: "Byt tecken",
   constant: "Fast värde",
+  classify: "Kategorisera",
 };
 
 export function stepLabel(index: number, op: StepOp): string {

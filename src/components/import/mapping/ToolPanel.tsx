@@ -7,18 +7,21 @@ import {
   Combine,
   Eraser,
   Filter,
+  Fingerprint,
   Hash,
   Languages,
   PlusSquare,
   Replace,
   Rows3,
   SquareMinus,
+  Tags,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Heading } from "@/components/brand/Heading";
 import { Button } from "@/components/ui/button";
+import type { ClassifyOperator, Counter } from "@/lib/contracts";
 import {
   addCounter,
   addStep,
@@ -35,17 +38,20 @@ import {
   buildTool,
   defaultSplitNames,
   guessMonthColumns,
+  type ClassifyRuleForm,
   type ToolForm,
   type ToolKind,
 } from "@/lib/import-ui/tools";
 import { Field, NativeSelect, Panel } from "../fields";
 import { ImportDialog } from "../ImportDialog";
 import type { UploadCatalog } from "../types";
+import type { DistinctCounterRequest } from "./NewMetricDialog";
 
 const ICONS: Record<ToolKind, LucideIcon> = {
   merge: Combine,
   split: Columns2,
   lookup: Languages,
+  classify: Tags,
   replace: Replace,
   clean: Eraser,
   filter: Filter,
@@ -54,7 +60,17 @@ const ICONS: Record<ToolKind, LucideIcon> = {
   constant: PlusSquare,
   unpivot: Rows3,
   counter: Hash,
+  count_distinct: Fingerprint,
 };
+
+const CLASSIFY_OPERATORS: { value: ClassifyOperator; label: string }[] = [
+  { value: "contains", label: "innehåller" },
+  { value: "starts_with", label: "börjar med" },
+  { value: "ends_with", label: "slutar med" },
+  { value: "equals", label: "är" },
+];
+
+const EMPTY_RULE: ClassifyRuleForm = { operator: "contains", value: "", label: "" };
 
 const inputClass =
   "h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -74,10 +90,16 @@ export function ToolPanel({
   headers: Record<string, string>;
   edit: (fn: (s: MappingState) => MappingState) => void;
   problems: MappingProblem[];
-  onNewMetric: () => void;
+  onNewMetric: (distinct?: DistinctCounterRequest) => void;
 }) {
   const [open, setOpen] = useState<ToolKind | null>(null);
   const counterMetric = (key: string) => catalog.metrics.find((m) => m.key === key)?.name ?? key;
+  const counterText = (c: Counter) =>
+    c.kind === "count_rows"
+      ? `Räkna rader som ”${counterMetric(c.metricKey)}”`
+      : `Räkna unika ”${headers[c.column] ?? c.column}” som ”${counterMetric(c.metricKey)}”${
+          c.positiveOf ? ` (med ${counterMetric(c.positiveOf)} över noll)` : ""
+        }`;
   const dimensionLabel = (key: string) =>
     catalog.dimensions.find((d) => d.key === key)?.label ?? key;
   const stepProblems = problems.filter((p) => p.message.startsWith("Steg "));
@@ -99,7 +121,7 @@ export function ToolPanel({
             const Icon = ICONS[t.kind];
             // Row counts are measures of table reports; participant lists count people instead.
             const disabled =
-              t.kind === "counter" &&
+              (t.kind === "counter" || t.kind === "count_distinct") &&
               (datasetKind(catalog, state.datasetKey) !== "table" ||
                 measureMetrics(catalog, state.datasetKey).length === 0);
             return (
@@ -154,14 +176,16 @@ export function ToolPanel({
                   key={c.metricKey}
                   className="flex items-center gap-3 rounded-lg bg-ljusgra-100 px-3 py-2 text-sm"
                 >
-                  <Hash aria-hidden="true" className="size-4 text-antracit-300" />
-                  <span className="min-w-0 flex-1">
-                    Räkna rader som ”{counterMetric(c.metricKey)}”
-                  </span>
+                  {c.kind === "count_rows" ? (
+                    <Hash aria-hidden="true" className="size-4 text-antracit-300" />
+                  ) : (
+                    <Fingerprint aria-hidden="true" className="size-4 text-antracit-300" />
+                  )}
+                  <span className="min-w-0 flex-1">{counterText(c)}</span>
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={`Sluta räkna rader som ${counterMetric(c.metricKey)}`}
+                    aria-label={`Sluta räkna ${c.kind === "count_rows" ? "rader" : "unika"} som ${counterMetric(c.metricKey)}`}
                     onClick={() => edit((s) => removeCounter(s, c.metricKey))}
                   >
                     <X aria-hidden="true" />
@@ -192,9 +216,9 @@ export function ToolPanel({
           columns={columns}
           headers={headers}
           onClose={() => setOpen(null)}
-          onNewMetric={() => {
+          onNewMetric={(distinct) => {
             setOpen(null);
-            onNewMetric();
+            onNewMetric(distinct);
           }}
           onAdd={(result) => {
             if ("step" in result) edit((s) => addStep(s, result.step));
@@ -264,7 +288,7 @@ function ToolDialog({
   headers: Record<string, string>;
   onClose: () => void;
   onAdd: (r: Exclude<ReturnType<typeof buildTool>, { ok: false }>) => void;
-  onNewMetric: () => void;
+  onNewMetric: (distinct?: DistinctCounterRequest) => void;
 }) {
   const tool = TOOLS.find((t) => t.kind === kind)!;
   const [form, setForm] = useState<ToolForm>(() => {
@@ -279,6 +303,8 @@ function ToolDialog({
         return { as: "number" };
       case "filter":
         return { operator: "equals", value: "" };
+      case "classify":
+        return { into: "", rules: [{ ...EMPTY_RULE }], otherwise: "keep" };
       case "unpivot":
         return {
           columns: guessMonthColumns(columns, headers),
@@ -416,6 +442,88 @@ function ToolDialog({
         </>
       );
       break;
+    case "classify": {
+      const rules = form.rules ?? [];
+      const setRule = (i: number, patch: Partial<ClassifyRuleForm>) =>
+        set({ rules: rules.map((r, k) => (k === i ? { ...r, ...patch } : r)) });
+      body = (
+        <>
+          {columnSelect("Kolumn att sortera")}
+          {text(
+            "Kategorierna hamnar i kolumnen",
+            "into",
+            "Till exempel ”verksamhet”. Samma namn som kolumnen ersätter värdena.",
+          )}
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-xs font-medium tracking-[0.06em] text-antracit-300 uppercase">
+              Regler (den första som passar gäller)
+            </legend>
+            {rules.map((rule, i) => (
+              <div
+                key={i}
+                className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[9rem_1fr_1fr_auto]"
+                data-testid="classify-rule"
+              >
+                <NativeSelect
+                  aria-label={`Villkor för regel ${i + 1}`}
+                  value={rule.operator}
+                  options={CLASSIFY_OPERATORS}
+                  onChange={(e) => setRule(i, { operator: e.target.value as ClassifyOperator })}
+                />
+                <input
+                  aria-label={`Text för regel ${i + 1}`}
+                  placeholder="Text, till exempel rom2"
+                  className={inputClass}
+                  value={rule.value}
+                  onChange={(e) => setRule(i, { value: e.target.value })}
+                />
+                <input
+                  aria-label={`Kategori för regel ${i + 1}`}
+                  placeholder="Kategori, till exempel ROM2"
+                  className={inputClass}
+                  value={rule.label}
+                  onChange={(e) => setRule(i, { label: e.target.value })}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Ta bort regel ${i + 1}`}
+                  disabled={rules.length === 1}
+                  onClick={() => set({ rules: rules.filter((_, k) => k !== i) })}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </div>
+            ))}
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => set({ rules: [...rules, { ...EMPTY_RULE }] })}
+            >
+              Lägg till en regel
+            </Button>
+          </fieldset>
+          <Field label="Värden som ingen regel passar">
+            {(id) => (
+              <NativeSelect
+                id={id}
+                value={form.otherwise ?? "keep"}
+                options={[
+                  { value: "keep", label: "Behåller sitt värde" },
+                  { value: "empty", label: "Lämnas tomma (filtrera sedan bort tomma rader)" },
+                ]}
+                onChange={(e) => set({ otherwise: e.target.value as ToolForm["otherwise"] })}
+              />
+            )}
+          </Field>
+          <p className="text-xs text-muted-foreground">
+            Stora och små bokstäver och extra mellanslag spelar ingen roll.
+          </p>
+        </>
+      );
+      break;
+    }
     case "replace":
       body = (
         <>
@@ -545,7 +653,70 @@ function ToolDialog({
               />
             )}
           </Field>
-          <Button type="button" variant="ghost" onClick={onNewMetric}>
+          <Button type="button" variant="ghost" onClick={() => onNewMetric()}>
+            Nytt mått…
+          </Button>
+        </>
+      );
+      break;
+    }
+    case "count_distinct": {
+      const options = measureMetrics(catalog, state.datasetKey).map((m) => ({
+        value: m.key,
+        label: m.name,
+      }));
+      const mapped = Object.values(state.fields).flatMap((f) =>
+        f.usage === "measure" && f.metricKey ? [f.metricKey] : [],
+      );
+      const amountOptions = [
+        { value: "", label: "Alla rader räknas" },
+        ...catalog.metrics
+          .filter((m) => mapped.includes(m.key))
+          .map((m) => ({ value: m.key, label: `Bara med ${m.name} över noll` })),
+      ];
+      body = (
+        <>
+          {columnSelect("Kolumn med id (sparas aldrig)")}
+          <Field label="Räkna de unika som">
+            {(id) => (
+              <NativeSelect
+                id={id}
+                value={form.metricKey ?? ""}
+                placeholder="Välj mått"
+                options={options}
+                onChange={(e) => set({ metricKey: e.target.value || undefined })}
+                data-testid="tool-metric"
+              />
+            )}
+          </Field>
+          <Field
+            label="Vilka räknas?"
+            hint="Ett id som krediteras till noll under månaden räknas inte."
+          >
+            {(id) => (
+              <NativeSelect
+                id={id}
+                value={form.positiveOf ?? ""}
+                options={amountOptions}
+                onChange={(e) => set({ positiveOf: e.target.value || undefined })}
+                data-testid="tool-positive-of"
+              />
+            )}
+          </Field>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              if (!form.column || !columns.includes(form.column)) {
+                setProblem("Välj kolumnen med id först.");
+                return;
+              }
+              onNewMetric({
+                column: form.column,
+                ...(form.positiveOf ? { positiveOf: form.positiveOf } : {}),
+              });
+            }}
+          >
             Nytt mått…
           </Button>
         </>

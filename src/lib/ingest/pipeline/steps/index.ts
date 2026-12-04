@@ -1,5 +1,6 @@
 import type { StepOp } from "@/lib/contracts";
 import type { StepFn } from "../types";
+import { classify } from "./classify";
 import { clean } from "./clean";
 import { constant } from "./constant";
 import { drop } from "./drop";
@@ -28,4 +29,5 @@ export const STEP_IMPLEMENTATIONS: { [O in StepOp]: StepFn<O> } = {
   fill_down: fillDown,
   negate,
   constant,
+  classify,
 };

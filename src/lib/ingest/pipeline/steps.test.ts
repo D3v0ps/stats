@@ -49,6 +49,12 @@ describe("missing columns", () => {
     { op: "unpivot", columns: ["x"], nameColumn: "n", valueColumn: "v" },
     { op: "fill_down", column: "x" },
     { op: "negate", column: "x" },
+    {
+      op: "classify",
+      column: "x",
+      into: "y",
+      rules: [{ operator: "equals", value: "a", label: "A" }],
+    },
   ])("$op on a missing column is an error and the step is skipped", (s) => {
     const t = table(["a", "b"], [["1", "2"]]);
     const r = run(t, s);
@@ -556,6 +562,147 @@ describe("constant", () => {
   it("refuses an existing column", () => {
     const r = run(table(["a"], [[1]]), { op: "constant", column: "a", value: "x" });
     expect(r.issues[0]!.message).toMatch(/finns redan/);
+  });
+});
+
+describe("classify", () => {
+  // Synthetic project names in the shapes a Workbuster export uses: separators " - " and
+  // ", ", a tab inside, NIVÅ in capitals, an "INHOUSE" variant that must win over ROM2.
+  const PROJECTS = [
+    "Exempelgatan 1 - Norrby - ROM2 Nivå A",
+    "Provvägen 2, 123 45 Söderby - ROM2 INHOUSE Nivå B",
+    "Testtorget 3 - Västby\t- ROM2  INHOUSE NIVÅ C",
+    "KVL Österby Nivå A",
+    "Miljonbemanning Österby Nivå C",
+    "Helt ny familj",
+    null,
+  ];
+  const t = () =>
+    table(
+      ["projekt", "belopp"],
+      PROJECTS.map((p, i) => [p, i + 1]),
+    );
+
+  it("writes the label of the first matching rule into a new column after the source", () => {
+    const r = run(t(), {
+      op: "classify",
+      column: "projekt",
+      into: "verksamhet",
+      rules: [
+        { operator: "contains", value: "rom2 inhouse", label: "ROM2 INHOUSE" },
+        { operator: "contains", value: "rom2", label: "ROM2" },
+        { operator: "starts_with", value: "KVL", label: "KVL" },
+        { operator: "starts_with", value: "miljonbemanning", label: "KROM" },
+      ],
+    });
+    expect(r.issues).toEqual([]);
+    expect(r.table.columns).toEqual(["projekt", "verksamhet", "belopp"]);
+    expect(col(r.table, "verksamhet")).toEqual([
+      "ROM2",
+      "ROM2 INHOUSE",
+      "ROM2 INHOUSE",
+      "KVL",
+      "KROM",
+      "Helt ny familj",
+      null,
+    ]);
+    // The source column is untouched.
+    expect(col(r.table, "projekt")).toEqual(PROJECTS);
+  });
+
+  it("matches after collapsing tabs and spaces and ignoring case (NIVÅ = nivå)", () => {
+    const r = run(t(), {
+      op: "classify",
+      column: "projekt",
+      into: "nivå",
+      rules: [
+        { operator: "contains", value: "nivå a", label: "A" },
+        { operator: "contains", value: "Nivå  B", label: "B" },
+        { operator: "ends_with", value: "nivå c", label: "C" },
+      ],
+      otherwise: "empty",
+    });
+    expect(col(r.table, "nivå")).toEqual(["A", "B", "C", "A", "C", null, null]);
+  });
+
+  it("whitelists with otherwise empty, so a filter on empty cells removes the rest", () => {
+    const absence = table(
+      ["orsak", "timmar"],
+      [
+        ["SJUK LO", 8],
+        ["Sjuk  UNI", 4],
+        ["sjuk\tövrigt", 2],
+        ["SEMESTER", 8],
+        [null, 1],
+      ],
+    );
+    const steps = [
+      step({
+        op: "classify",
+        column: "orsak",
+        into: "sjuktyp",
+        rules: [
+          { operator: "starts_with", value: "sjuk lo", label: "Sjuk LO" },
+          { operator: "starts_with", value: "sjuk uni", label: "Sjuk UNI" },
+          { operator: "starts_with", value: "sjuk", label: "Sjuk övrigt" },
+        ],
+        otherwise: "empty",
+      }),
+      step({ op: "filter", column: "sjuktyp", operator: "empty" }),
+    ];
+    let current = absence;
+    const skipped = [];
+    for (const [i, s] of steps.entries()) {
+      const r = applyStep(current, s, ctx, i);
+      current = r.table;
+      skipped.push(...r.skipped);
+    }
+    expect(col(current, "sjuktyp")).toEqual(["Sjuk LO", "Sjuk UNI", "Sjuk övrigt"]);
+    expect(skipped.map((x) => x.sourceRow)).toEqual([5, 6]);
+  });
+
+  it("keeps unmatched values as they are (numbers stay numbers) and may replace in place", () => {
+    const r = run(table(["kod"], [[10], [11], ["x"]]), {
+      op: "classify",
+      column: "kod",
+      into: "kod",
+      rules: [{ operator: "equals", value: "10", label: "Tio" }],
+    });
+    expect(r.table.columns).toEqual(["kod"]);
+    expect(col(r.table, "kod")).toEqual(["Tio", 11, "x"]);
+  });
+
+  it("can be case-sensitive", () => {
+    const r = run(table(["a"], [["ROM2"], ["rom2"]]), {
+      op: "classify",
+      column: "a",
+      into: "b",
+      rules: [{ operator: "equals", value: "ROM2", label: "Ja" }],
+      otherwise: "empty",
+      caseSensitive: true,
+    });
+    expect(col(r.table, "b")).toEqual(["Ja", null]);
+  });
+
+  it("refuses to overwrite another existing column", () => {
+    const r = run(t(), {
+      op: "classify",
+      column: "projekt",
+      into: "belopp",
+      rules: [{ operator: "contains", value: "rom2", label: "ROM2" }],
+    });
+    expect(r.issues[0]!.message).toMatch(/Steg 1 \(Kategorisera\): kolumnen "belopp" finns redan/);
+  });
+
+  it("rejects rules without text or label", () => {
+    const bad = {
+      op: "classify",
+      column: "a",
+      into: "b",
+      rules: [{ operator: "contains", value: "  ", label: "X" }],
+    };
+    expect(StepSchema.safeParse(bad).success).toBe(false);
+    expect(StepSchema.safeParse({ ...bad, rules: [] }).success).toBe(false);
   });
 });
 

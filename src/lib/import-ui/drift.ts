@@ -120,6 +120,9 @@ export function migrateConfig<C extends TableTemplateConfig | CasesTemplateConfi
       t.period = { kind: "per_upload" };
     if (t.company.kind === "column" && !output.includes(t.company.column))
       t.company = { kind: "per_upload" };
+    t.counters = (t.counters ?? []).filter(
+      (c) => c.kind !== "count_distinct" || output.includes(c.column),
+    );
   }
   if (next.company.kind === "column" && !output.includes(next.company.column)) {
     next.company = { kind: "per_upload" };

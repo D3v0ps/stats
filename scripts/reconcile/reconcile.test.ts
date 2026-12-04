@@ -1,5 +1,5 @@
-// Drives scripts/reconcile/reconcile.py as a black box: exit codes, the diff table and the
-// selftest. Skipped when python3 with pandas + openpyxl is not installed (the script is a
+// Drives scripts/reconcile/reconcile.py as a black box: exit codes, the diff table, the
+// selftest and agreement with the app on rules both implement. Skipped when python3 with pandas + openpyxl is not installed (the script is a
 // manual tool for Karim's real files and is not part of the app's runtime).
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { ImportTemplateSchema } from "@/lib/contracts";
+import { readWorkbook, runTemplate } from "@/lib/ingest";
+import { xlsxBytes } from "@/lib/ingest/testing/workbooks";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SCRIPT = join(ROOT, "scripts/reconcile/reconcile.py");
@@ -168,3 +171,190 @@ describe.skipIf(!hasPython)("reconcile.py", { timeout: 30_000 }, () => {
     expect(r.out).not.toMatch(/Andersson|Johansson|Karlsson|Nilsson/);
   });
 });
+
+// The app's classify step and distinct counter against the script's own implementation of
+// the same rules, on a synthetic invoice export (invented references and projects).
+describe.skipIf(!hasPython)(
+  "reconcile.py agrees with the app on classify and count_distinct",
+  {
+    timeout: 30_000,
+  },
+  () => {
+    const HEADER = ["Referens", "Projekt", "Period", "Belopp", "Coach"];
+    const ROWS: (string | number | null)[][] = [
+      [
+        "900000001",
+        "Exempelgatan 1 - Norrby - ROM2 Nivå A",
+        "2026-01-01 - 2026-01-31",
+        1000,
+        "Coach Ett",
+      ],
+      [
+        "900000001",
+        "Exempelgatan 1 - Norrby - ROM2 Nivå A",
+        "2026-01-15 - 2026-01-15",
+        500,
+        "Coach Ett",
+      ],
+      [
+        "900000002",
+        "Provvägen 2, 123 45 Söderby - ROM2 INHOUSE Nivå B",
+        "2026-01-01 - 2026-01-31",
+        800,
+        null,
+      ],
+      [
+        "900000002",
+        "Provvägen 2, 123 45 Söderby - ROM2 INHOUSE Nivå B",
+        "2026-01-01 - 2026-01-31",
+        -800,
+        null,
+      ],
+      [
+        "900000003",
+        "Testtorget 3 - Västby\t- ROM2  INHOUSE NIVÅ C",
+        "2026-01-01 - 2026-01-31",
+        300,
+        "Coach Två",
+      ],
+      ["900000003", "KVL Österby Nivå A", "2026-01-05 - 2026-03-04", 900, null],
+      ["900000004", "Miljonbemanning Österby Nivå C", "2026-02-10 - 2026-02-10", 25000, null],
+      ["900000005", "Helt ny familj", "2026-02-01 - 2026-02-28", 400, null],
+      [null, "KVL Österby Nivå A", "2026-02-01 - 2026-02-28", 100, null],
+      [
+        "900000001",
+        "Exempelgatan 1 - Norrby - ROM2 Nivå B",
+        "2026-02-01 - 2026-02-28",
+        1200,
+        "Coach Ett",
+      ],
+    ];
+    const RULES = [
+      { operator: "contains", value: "rom2", label: "ROM2" },
+      { operator: "starts_with", value: "kvl", label: "KVL" },
+      { operator: "starts_with", value: "miljonbemanning", label: "KROM" },
+    ] as const;
+    const NIVA = [
+      { operator: "contains", value: "nivå a", label: "A" },
+      { operator: "contains", value: "nivå b", label: "B" },
+      { operator: "contains", value: "nivå c", label: "C" },
+    ] as const;
+
+    const template = ImportTemplateSchema.parse({
+      datasetKey: "wb_ordrar",
+      name: "Fakturor (test)",
+      headerSignature: HEADER.map((h) => h.toLowerCase()),
+      config: {
+        kind: "table",
+        steps: [
+          { op: "drop", column: "coach" },
+          {
+            op: "split",
+            column: "period",
+            mode: "delimiter",
+            delimiter: " - ",
+            into: ["start", "slut"],
+          },
+          { op: "classify", column: "projekt", into: "verksamhet", rules: RULES },
+          { op: "classify", column: "projekt", into: "nivå", rules: NIVA, otherwise: "empty" },
+        ],
+        columns: [
+          { column: "coach", type: "text", usage: "ignore", personal: true, keep: false },
+          { column: "referens", type: "text", usage: "case_key" },
+          { column: "projekt", type: "text", usage: "ignore" },
+          { column: "verksamhet", type: "text", usage: "dimension", dimensionKey: "verksamhet" },
+          { column: "nivå", type: "text", usage: "dimension", dimensionKey: "niva" },
+          { column: "start", type: "date", usage: "period" },
+          { column: "slut", type: "date", usage: "ignore" },
+          { column: "belopp", type: "amount", usage: "measure", metricKey: "af_intakt" },
+        ],
+        counters: [
+          {
+            metricKey: "fakturerade_deltagare",
+            kind: "count_distinct",
+            column: "referens",
+            positiveOf: "af_intakt",
+          },
+        ],
+        period: { kind: "column", column: "start" },
+        company: { kind: "fixed", company: "MBAB" },
+      },
+    });
+    const config = {
+      name: "Fakturor (test)",
+      kind: "table",
+      header: ["Referens", "Projekt"],
+      columns: {
+        ref: ["Referens"],
+        projekt: ["Projekt"],
+        period: ["Period"],
+        belopp: ["Belopp"],
+      },
+      classify: [
+        {
+          column: "projekt",
+          into: "verksamhet",
+          rules: RULES.map((r) => ({ [r.operator]: r.value, label: r.label })),
+          otherwise: "keep",
+        },
+        {
+          column: "projekt",
+          into: "niva",
+          rules: NIVA.map((r) => ({ [r.operator]: r.value, label: r.label })),
+          otherwise: "empty",
+        },
+      ],
+      company: { fixed: "MBAB" },
+      period: { column: "period" },
+      dims: { verksamhet: "verksamhet", niva: "niva" },
+      metrics: [
+        { key: "af_intakt", sum: "belopp" },
+        { key: "fakturerade_deltagare", count_distinct: "ref", positive_of: "belopp" },
+      ],
+    };
+
+    const file = join(tmp, "fakturor_test.xlsx");
+    const configPath = join(tmp, "fakturor_test.json");
+    let facts: Fact[] = [];
+
+    it("the app's facts reproduce in the script at every level", async () => {
+      const bytes = xlsxBytes([{ name: "Fakturor", rows: [HEADER, ...ROWS] }]);
+      writeFileSync(file, bytes);
+      writeFileSync(configPath, JSON.stringify(config));
+      const result = await runTemplate(
+        readWorkbook(bytes, "fakturor_test.xlsx"),
+        template,
+        {},
+        {
+          aliases: {},
+          fileSha256: "0".repeat(64),
+          fileSize: bytes.length,
+        },
+      );
+      facts = result.facts.map(({ metricKey, company, month, dims, value }) => ({
+        metricKey,
+        company,
+        month,
+        dims,
+        value,
+      }));
+      const counts = facts.filter((f) => f.metricKey === "fakturerade_deltagare");
+      expect(counts.reduce((s, f) => s + f.value, 0)).toBe(5); // jan 2 + feb 3
+      expect(JSON.stringify(result)).not.toMatch(/90000000\d|Coach/);
+      const app = writeFacts("fakturor_app.json", facts);
+      const r = reconcile(["--config", configPath, "--file", file, "--app", app, "--dim", "all"]);
+      expect(r.out).toContain("OK – inga avvikelser");
+      expect(r.status).toBe(0);
+    });
+
+    it("notices a count in the wrong group", () => {
+      const moved = facts.map((f) => ({ ...f, dims: { ...f.dims } }));
+      const target = moved.find((f) => f.metricKey === "fakturerade_deltagare" && f.value > 0);
+      if (!target) throw new Error("no count to move");
+      target.dims.verksamhet = "Annan";
+      const app = writeFacts("fakturor_moved.json", moved);
+      const r = reconcile(["--config", configPath, "--file", file, "--app", app, "--dim", "all"]);
+      expect(r.status).toBe(1);
+    });
+  },
+);

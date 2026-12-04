@@ -100,6 +100,31 @@ describe("migrateConfig", () => {
     expect(m.config.company).toEqual({ kind: "fixed", company: "MBAB" });
   });
 
+  it("drops a distinct counter whose id column is gone and keeps row counters", () => {
+    const withCounters: TableTemplateConfig = {
+      ...table,
+      counters: [
+        { metricKey: "pass", kind: "count_rows" },
+        { metricKey: "konsulter_test", kind: "count_distinct", column: "avdelning" },
+      ],
+    };
+    const gone = migrateConfig(withCounters, diff({ removed: ["avdelning"] }), [
+      "kund",
+      "status",
+      "timmar",
+      "datum",
+    ]);
+    expect(gone.config.counters).toEqual([{ metricKey: "pass", kind: "count_rows" }]);
+    const kept = migrateConfig(withCounters, diff({ removed: ["namn"] }), [
+      "kund",
+      "status",
+      "timmar",
+      "avdelning",
+      "datum",
+    ]);
+    expect(kept.config.counters).toEqual(withCounters.counters);
+  });
+
   it("clears case fields whose columns are gone", () => {
     const cases: CasesTemplateConfig = {
       kind: "cases",

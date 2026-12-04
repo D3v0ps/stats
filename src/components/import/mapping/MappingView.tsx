@@ -12,6 +12,7 @@ import type { StoredTemplate } from "@/lib/db/repo/templates";
 import { fillNewColumns, migrateConfig } from "@/lib/import-ui/drift";
 import type { InspectResponse, PreviewResponse } from "@/lib/import-ui/ingest-service";
 import {
+  addCounter,
   datasetKind,
   fromTemplateConfig,
   hasBlockingProblems,
@@ -454,7 +455,9 @@ export function MappingView(props: MappingViewProps) {
         headers={preview?.headers ?? {}}
         edit={edit}
         problems={problems}
-        onNewMetric={() => setMetricRequest({ column: null })}
+        onNewMetric={(distinct) =>
+          setMetricRequest({ column: null, ...(distinct ? { distinct } : {}) })
+        }
       />
 
       <SourceSettings
@@ -540,11 +543,17 @@ export function MappingView(props: MappingViewProps) {
                   },
                 },
               }));
-            else
-              edit((s) => ({
-                ...s,
-                counters: [...s.counters, { metricKey: metric.key, kind: "count_rows" }],
-              }));
+            else {
+              const distinct = metricRequest.distinct;
+              edit((s) =>
+                addCounter(
+                  s,
+                  distinct
+                    ? { metricKey: metric.key, kind: "count_distinct", ...distinct }
+                    : { metricKey: metric.key, kind: "count_rows" },
+                ),
+              );
+            }
           }}
         />
       ) : null}

@@ -376,6 +376,32 @@ def rule_matches(rule: dict[str, Any], record: dict[str, Any]) -> bool:
     raise ReconcileError(f"Okänd regel / unknown rule: {rule}")
 
 
+CLASSIFY_OPERATORS = ("contains", "starts_with", "ends_with", "equals")
+
+
+def classify_value(spec: dict[str, Any], value: Any) -> Any:
+    """Label of the first rule the text matches; else the value itself, or None (otherwise: empty).
+
+    Whitespace is collapsed and, unless case_sensitive, case ignored on both sides.
+    """
+    key = label if spec.get("case_sensitive") else norm
+    text = key(value)
+    if text:
+        for rule in spec["rules"]:
+            operator = next((op for op in CLASSIFY_OPERATORS if op in rule), None)
+            if operator is None:
+                raise ReconcileError(f"Okänd kategoriregel / unknown classify rule: {rule}")
+            wanted = key(rule[operator])
+            if (
+                (operator == "contains" and wanted in text)
+                or (operator == "starts_with" and text.startswith(wanted))
+                or (operator == "ends_with" and text.endswith(wanted))
+                or (operator == "equals" and text == wanted)
+            ):
+                return label(rule["label"])
+    return None if spec.get("otherwise") == "empty" else value
+
+
 def extract_records(table: Table, cfg: dict[str, Any], info: ExtractInfo) -> list[dict[str, Any]]:
     info.sheet = table.sheet.name
     info.header_row = table.header_index + 1
@@ -398,6 +424,8 @@ def extract_records(table: Table, cfg: dict[str, Any], info: ExtractInfo) -> lis
                 record[column] = last.get(column)
             else:
                 last[column] = record[column]
+        for spec in cfg.get("classify", []):
+            record[spec["into"]] = classify_value(spec, record.get(spec["column"]))
         excluded = next((r for r in cfg.get("exclude", []) if rule_matches(r, record)), None)
         if excluded is not None:
             info.excluded[excluded.get("label", excluded["column"])] += 1
@@ -511,6 +539,32 @@ def dims_key(dims: dict[str, str]) -> str:
     return json.dumps(dims, sort_keys=True, ensure_ascii=False)
 
 
+def round15(x: float) -> float:
+    """Drop float noise from sums (15 significant digits)."""
+    return float(f"{x:.15g}")
+
+
+def distinct_facts(slices: dict[tuple[str, str, str], dict[str, Any]]) -> list[Fact]:
+    """Distinct ids per (metric, company, month): an id counts when its month total is above
+    zero, once, in the group where its amount is largest (the first group seen on a tie).
+    Every group with rows gets a fact, 0 included."""
+    out: list[Fact] = []
+    for (key, company, month), s in slices.items():
+        counts: Counter = Counter()
+        for by_group in s["ids"].values():
+            best, best_amount = None, -math.inf
+            for group, amount in by_group.items():
+                if round15(amount) > best_amount:
+                    best, best_amount = group, round15(amount)
+            if best is not None and round15(sum(by_group.values())) > 0:
+                counts[best] += 1
+        for group in s["groups"]:
+            out.append(
+                {"metricKey": key, "company": company, "month": month, "dims": json.loads(group), "value": float(counts[group])}
+            )
+    return out
+
+
 def pick_sheet(sheets: list[Sheet], cfg: dict[str, Any]) -> Sheet:
     wanted = cfg.get("sheet")
     if wanted is None:
@@ -530,6 +584,7 @@ def recompute_table(cfg: dict[str, Any], sheets: list[Sheet], ctx: Context, info
     if not period_column and not fixed:
         raise ReconcileError("Ingen period / no period: use --month")
     rows: list[dict[str, Any]] = []
+    distinct: dict[tuple[str, str, str], dict[str, Any]] = {}
     for record in records:
         if period_column:
             d = parse_date(record.get(period_column))
@@ -540,6 +595,18 @@ def recompute_table(cfg: dict[str, Any], sheets: list[Sheet], ctx: Context, info
             month = fixed
         dims = dims_key(record_dims(cfg, record))
         for metric in cfg["metrics"]:
+            if "count_distinct" in metric:
+                s = distinct.setdefault((metric["key"], company, month), {"groups": {}, "ids": {}})
+                s["groups"].setdefault(dims, None)
+                ident = norm(record.get(metric["count_distinct"]))
+                if not ident:
+                    continue
+                amount = 1.0
+                if "positive_of" in metric:
+                    amount = parse_number(record.get(metric["positive_of"])) or 0.0
+                by_group = s["ids"].setdefault(ident, {})
+                by_group[dims] = by_group.get(dims, 0.0) + amount
+                continue
             if metric.get("count_rows"):
                 value = 1.0
             else:
@@ -547,7 +614,7 @@ def recompute_table(cfg: dict[str, Any], sheets: list[Sheet], ctx: Context, info
                 if value is None:
                     continue
             rows.append({"metricKey": metric["key"], "company": company, "month": month, "dims": dims, "value": value})
-    return facts_from_rows(rows)
+    return facts_from_rows(rows) + distinct_facts(distinct)
 
 
 def truthy(value: Any) -> bool:

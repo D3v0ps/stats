@@ -15,11 +15,12 @@ import { TOOLS, buildTool, defaultSplitNames, guessMonthColumns } from "./tools"
 const columns = ["kund", "datum", "timmar", "status", "förnamn", "efternamn"];
 
 describe("buildTool", () => {
-  it("offers the eleven tools", () => {
+  it("offers the thirteen tools", () => {
     expect(TOOLS.map((t) => t.kind)).toEqual([
       "merge",
       "split",
       "lookup",
+      "classify",
       "replace",
       "clean",
       "filter",
@@ -28,6 +29,7 @@ describe("buildTool", () => {
       "constant",
       "unpivot",
       "counter",
+      "count_distinct",
     ]);
     for (const t of TOOLS) expect(t.description.length).toBeGreaterThan(10);
   });
@@ -161,6 +163,99 @@ describe("buildTool", () => {
     });
     expect(buildTool("counter", {}, columns)).toMatchObject({ ok: false });
   });
+
+  it("builds a distinct counter on an id column, optionally with an amount above zero", () => {
+    const cols = ["referens", "belopp"];
+    expect(
+      buildTool("count_distinct", { column: "referens", metricKey: "deltagare" }, cols),
+    ).toEqual({
+      ok: true,
+      counter: { metricKey: "deltagare", kind: "count_distinct", column: "referens" },
+    });
+    expect(
+      buildTool(
+        "count_distinct",
+        { column: "referens", metricKey: "deltagare", positiveOf: "af_intakt" },
+        cols,
+      ),
+    ).toEqual({
+      ok: true,
+      counter: {
+        metricKey: "deltagare",
+        kind: "count_distinct",
+        column: "referens",
+        positiveOf: "af_intakt",
+      },
+    });
+    expect(buildTool("count_distinct", { metricKey: "deltagare" }, cols)).toEqual({
+      ok: false,
+      problem: "Välj en kolumn.",
+    });
+    expect(buildTool("count_distinct", { column: "referens" }, cols)).toEqual({
+      ok: false,
+      problem: "Välj vilket mått de unika värdena ska räknas som.",
+    });
+  });
+
+  it("builds a classify step into a new column or in place, dropping blank rules", () => {
+    const cols = ["projekt", "belopp"];
+    const rules = [
+      { operator: "contains" as const, value: " rom2 ", label: "ROM2" },
+      { operator: "starts_with" as const, value: "", label: "" },
+      { operator: "starts_with" as const, value: "kvl", label: "KVL" },
+    ];
+    expect(buildTool("classify", { column: "projekt", into: "verksamhet", rules }, cols)).toEqual({
+      ok: true,
+      step: {
+        op: "classify",
+        column: "projekt",
+        into: "verksamhet",
+        rules: [
+          { operator: "contains", value: "rom2", label: "ROM2" },
+          { operator: "starts_with", value: "kvl", label: "KVL" },
+        ],
+        otherwise: "keep",
+        caseSensitive: false,
+      },
+    });
+    expect(
+      buildTool(
+        "classify",
+        { column: "projekt", into: "projekt", rules, otherwise: "empty" },
+        cols,
+      ),
+    ).toMatchObject({ ok: true, step: { into: "projekt", otherwise: "empty" } });
+    expect(buildTool("classify", { column: "projekt", into: "belopp", rules }, cols)).toEqual({
+      ok: false,
+      problem: "Det finns redan en kolumn som heter ”belopp”.",
+    });
+    expect(buildTool("classify", { column: "projekt", into: "v", rules: [] }, cols)).toEqual({
+      ok: false,
+      problem: "Lägg till minst en regel.",
+    });
+    expect(
+      buildTool(
+        "classify",
+        {
+          column: "projekt",
+          into: "v",
+          rules: [{ operator: "equals", value: "x", label: " " }],
+        },
+        cols,
+      ),
+    ).toEqual({ ok: false, problem: "Skriv vilken kategori ”x” ska bli." });
+    expect(
+      buildTool(
+        "classify",
+        {
+          column: "projekt",
+          into: "v",
+          rules: [{ operator: "equals", value: "", label: "X" }],
+        },
+        cols,
+      ),
+    ).toEqual({ ok: false, problem: "Skriv vilken text som ska ge kategorin ”X”." });
+  });
 });
 
 describe("guessMonthColumns", () => {
@@ -200,6 +295,18 @@ describe("step bookkeeping", () => {
     expect(stepInputs({ op: "constant", column: "x", value: "1" })).toEqual([]);
     expect(stepOutputs({ op: "constant", column: "x", value: "1" })).toEqual(["x"]);
     expect(stepRemoves({ op: "rename", column: "a", to: "b" })).toEqual(["a"]);
+    const classify: Step = {
+      op: "classify",
+      column: "projekt",
+      into: "verksamhet",
+      rules: [{ operator: "contains", value: "rom2", label: "ROM2" }],
+      otherwise: "keep",
+      caseSensitive: false,
+    };
+    expect(stepInputs(classify)).toEqual(["projekt"]);
+    expect(stepOutputs(classify)).toEqual(["verksamhet"]);
+    expect(stepRemoves(classify)).toEqual([]);
+    expect(stepOutputs({ ...classify, into: "projekt" })).toEqual([]);
   });
 
   it("renames references but not created names", () => {
@@ -250,6 +357,28 @@ describe("step bookkeeping", () => {
     expect(describeStep({ op: "constant", column: "verksamhet", value: "Bemanning" })).toBe(
       "Lägg till ”verksamhet” med värdet ”Bemanning”",
     );
+    const classify: Step = {
+      op: "classify",
+      column: "projekt",
+      into: "verksamhet",
+      rules: [
+        { operator: "contains", value: "rom2", label: "ROM2" },
+        { operator: "starts_with", value: "kvl", label: "KVL" },
+      ],
+      otherwise: "keep",
+      caseSensitive: false,
+    };
+    expect(describeStep(classify)).toBe(
+      "Kategorisera ”projekt” till ”verksamhet” (2 regler, övriga behålls)",
+    );
+    expect(
+      describeStep({
+        ...classify,
+        into: "projekt",
+        rules: classify.rules.slice(0, 1),
+        otherwise: "empty",
+      }),
+    ).toBe("Kategorisera ”projekt” (1 regel, övriga blir tomma)");
     expect(
       describeStep(
         { op: "clean", column: "timmar", as: "hours" },

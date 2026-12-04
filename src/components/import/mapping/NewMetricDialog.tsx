@@ -15,8 +15,15 @@ import { ImportDialog } from "../ImportDialog";
 import type { UploadCatalog } from "../types";
 
 export interface NewMetricRequest {
-  /** Column the metric is for; null for "Räkna rader". */
+  /** Column the metric is for; null for a counter ("Räkna rader", "Räkna unika"). */
   column: string | null;
+  /** Set for "Räkna unika": the id column and the measure that must be above zero. */
+  distinct?: DistinctCounterRequest;
+}
+
+export interface DistinctCounterRequest {
+  column: string;
+  positiveOf?: string;
 }
 
 const BETTER = [
@@ -42,7 +49,8 @@ export function NewMetricDialog({
   const [unit, setUnit] = useState<NewMetric["unit"]>(
     request.column ? unitForColumnType(suggestedType ?? "number") : "st",
   );
-  const [kind, setKind] = useState<NewMetric["kind"]>("sum");
+  // A distinct count per month must never be added up over months.
+  const [kind, setKind] = useState<NewMetric["kind"]>(request.distinct ? "snapshot" : "sum");
   const [better, setBetter] = useState("null");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -32,6 +32,8 @@ export function stepOutputs(step: Step): string[] {
       return [step.nameColumn, step.valueColumn];
     case "constant":
       return [step.column];
+    case "classify":
+      return step.into === step.column ? [] : [step.into];
     default:
       return [];
   }
@@ -167,5 +169,11 @@ export function describeStep(step: Step, opts: DescribeOptions = {}): string {
       return `Vänd tecken på ${q(c(step.column))}`;
     case "constant":
       return `Lägg till ${q(step.column)} med värdet ${q(step.value)}`;
+    case "classify": {
+      const where = step.into === step.column ? "" : ` till ${q(step.into)}`;
+      const rules = step.rules.length === 1 ? "1 regel" : `${step.rules.length} regler`;
+      const rest = step.otherwise === "empty" ? "övriga blir tomma" : "övriga behålls";
+      return `Kategorisera ${q(c(step.column))}${where} (${rules}, ${rest})`;
+    }
   }
 }

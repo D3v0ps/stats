@@ -133,10 +133,13 @@ export function measureMetrics(catalog: MappingCatalog, datasetKey: string | nul
   );
 }
 
-/** Usages offered for a dataset kind (table: no case usages; cases: no measure/period). */
+/**
+ * Usages offered for a dataset kind (cases: no measure/period; table: of the case usages
+ * only the id, which "Räkna unika" counts).
+ */
 export function usagesFor(kind: DatasetKind | null): ColumnUsage[] {
   if (kind === "cases") return ["dimension", "company", "ignore", ...CASE_USAGES];
-  return ["measure", "dimension", "period", "company", "ignore"];
+  return ["measure", "dimension", "period", "company", "case_key", "ignore"];
 }
 
 const KNOWN_CASE_METRICS: Record<string, CasesConfig["metrics"]> = {
@@ -254,6 +257,11 @@ export function simulateColumns(initial: readonly string[], steps: readonly Step
         break;
       case "constant":
         cols = [...cols, step.column];
+        break;
+      case "classify":
+        if (step.into !== step.column) {
+          cols = cols.flatMap((c) => (c === step.column ? [c, step.into] : [c]));
+        }
         break;
       case "reorder":
         cols = [...step.order, ...cols.filter((c) => !step.order.includes(c))];
@@ -431,7 +439,7 @@ export function validateMapping(state: MappingState, catalog: MappingCatalog): M
         );
       }
     }
-    if (dataset.kind === "table" && CASE_USAGES.includes(f.usage)) {
+    if (dataset.kind === "table" && CASE_USAGES.includes(f.usage) && f.usage !== "case_key") {
       block(
         `Kolumnen ”${column}”: ”${usageName(f.usage)}” används bara i deltagar- och anställningslistor.`,
       );
@@ -454,11 +462,37 @@ export function validateMapping(state: MappingState, catalog: MappingCatalog): M
       if (prev) block(`Samma mått är valt för både ”${prev}” och ”${column}”.`);
       usedMetrics.set(f.metricKey, column);
     }
+    const metricName = (key: string) => catalog.metrics.find((m) => m.key === key)?.name ?? key;
     for (const c of state.counters) {
+      const tool = c.kind === "count_rows" ? "Räkna rader" : "Räkna unika";
       if (!metricsOfDataset.has(c.metricKey))
-        block("Måttet för ”Räkna rader” hör inte till rapporten.");
+        block(`Måttet för ”${tool}” hör inte till rapporten.`);
       if (usedMetrics.has(c.metricKey))
-        block("Samma mått används både för en kolumn och för ”Räkna rader”.");
+        block(`Samma mått används både för en kolumn och för ”${tool}”.`);
+      if (c.kind !== "count_distinct") continue;
+      if (!columns.includes(c.column)) {
+        block(`”Räkna unika” använder kolumnen ”${c.column}”, som inte finns.`);
+      } else if (state.fields[c.column]?.usage !== "case_key") {
+        block(`Kolumnen ”${c.column}” som räknas av ”Räkna unika” ska användas som ”Id”.`);
+      }
+      if (c.positiveOf && !usedMetrics.has(c.positiveOf)) {
+        block(
+          `”Räkna unika” räknar bara med ${metricName(c.positiveOf)} över noll: välj kolumnen med ${metricName(c.positiveOf)}.`,
+        );
+      }
+    }
+    const keyColumn = fieldWithUsage(state, columns, "case_key");
+    if (keyColumn) {
+      if (!state.counters.some((c) => c.kind === "count_distinct" && c.column === keyColumn)) {
+        block(`Kolumnen ”${keyColumn}”: ett id används bara av verktyget ”Räkna unika”.`);
+      }
+      for (const column of columnsFedBy(state.tools, keyColumn)) {
+        if (state.fields[column]?.usage === "dimension") {
+          block(
+            `Kolumnen ”${column}” bygger på id-kolumnen ”${keyColumn}” och kan inte grupperas på: id räknas men sparas aldrig.`,
+          );
+        }
+      }
     }
     if (measures === 0 && state.counters.length === 0) {
       block("Välj minst en kolumn som ”Siffra att räkna på”, eller lägg till ”Räkna rader”.");
@@ -503,6 +537,16 @@ export function validateMapping(state: MappingState, catalog: MappingCatalog): M
     }
   }
   return problems;
+}
+
+/** Columns that steps create from `column` (directly or through other created columns). */
+function columnsFedBy(steps: readonly Step[], column: string): string[] {
+  const fed = new Set([column]);
+  for (const step of steps) {
+    if (stepInputs(step).some((c) => fed.has(c))) for (const out of stepOutputs(step)) fed.add(out);
+  }
+  fed.delete(column);
+  return [...fed];
 }
 
 export function usageName(usage: ColumnUsage): string {
@@ -782,6 +826,11 @@ export function fromTemplateConfig(
   if (config.kind === "table" && config.period.kind === "column")
     setUsage(config.period.column, "period");
   if (config.company.kind === "column") setUsage(config.company.column, "company");
+  if (config.kind === "table") {
+    for (const c of config.counters ?? []) {
+      if (c.kind === "count_distinct") setUsage(c.column, "case_key");
+    }
+  }
   if (config.kind === "cases") {
     const c = config.cases;
     setUsage(c.keyColumn, "case_key");
@@ -877,6 +926,9 @@ export function renameSource(
     tools: renameInSteps(state.tools, from, to),
     fields,
     order: state.order.map((c) => (c === from ? to : c)),
+    counters: state.counters.map((c) =>
+      c.kind === "count_distinct" && c.column === from ? { ...c, column: to } : c,
+    ),
     cases:
       state.cases.interruptDateColumn === from
         ? { ...state.cases, interruptDateColumn: to }
@@ -1020,13 +1072,28 @@ export function removeStep(state: MappingState, index: number): MappingState {
   return { ...state, tools: state.tools.filter((_, i) => i !== index) };
 }
 
+/** Add a counter; the column a distinct counter counts becomes the id ("case_key"). */
 export function addCounter(state: MappingState, counter: Counter): MappingState {
   if (state.counters.some((c) => c.metricKey === counter.metricKey)) return state;
-  return { ...state, counters: [...state.counters, counter] };
+  const next =
+    counter.kind === "count_distinct"
+      ? setField(state, counter.column, { usage: "case_key", type: "text" })
+      : state;
+  return { ...next, counters: [...next.counters, counter] };
 }
 
+/** Remove a counter; an id column no other counter counts goes back to "Ta inte med". */
 export function removeCounter(state: MappingState, metricKey: string): MappingState {
-  return { ...state, counters: state.counters.filter((c) => c.metricKey !== metricKey) };
+  const removed = state.counters.find((c) => c.metricKey === metricKey);
+  const counters = state.counters.filter((c) => c.metricKey !== metricKey);
+  if (
+    removed?.kind !== "count_distinct" ||
+    state.fields[removed.column]?.usage !== "case_key" ||
+    counters.some((c) => c.kind === "count_distinct" && c.column === removed.column)
+  ) {
+    return { ...state, counters };
+  }
+  return { ...setField(state, removed.column, { usage: "ignore" }), counters };
 }
 
 /** Move an output column (drag and drop). */

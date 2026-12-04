@@ -33,6 +33,7 @@ import {
   usagesFor,
   validateMapping,
   defaultColumnFor,
+  type MappingCatalog,
   type MappingState,
   type SourceColumnInfo,
 } from "./mapping";
@@ -313,6 +314,132 @@ describe("validation", () => {
     s = setField(s, "namn", { usage: "dimension", dimensionKey: "verksamhet" });
     const p = validateMapping(s, SEED_CATALOG).find((x) => x.message.includes("personuppgifter"));
     expect(p).toMatchObject({ blocking: false });
+  });
+});
+
+describe("distinct counter (Räkna unika)", () => {
+  // The seeded wb_ordrar plus a snapshot metric to count into (synthetic catalog).
+  const CATALOG: MappingCatalog = {
+    ...SEED_CATALOG,
+    metrics: [
+      ...SEED_CATALOG.metrics,
+      { key: "deltagare_test", name: "Deltagare", kind: "snapshot", datasetKey: "wb_ordrar" },
+    ],
+  };
+  const ORDER_SOURCES = [
+    src("referens"),
+    src("projekt"),
+    src("period", { inferredType: "date" }),
+    src("belopp", { inferredType: "amount" }),
+  ];
+  const ORDER_SUGGESTIONS: ColumnMapping[] = [
+    { column: "referens", type: "text", usage: "ignore", personal: false, keep: true },
+    {
+      column: "projekt",
+      type: "text",
+      usage: "dimension",
+      dimensionKey: "verksamhet",
+      personal: false,
+      keep: true,
+    },
+    { column: "period", type: "date", usage: "period", personal: false, keep: true },
+    {
+      column: "belopp",
+      type: "amount",
+      usage: "measure",
+      metricKey: "af_intakt",
+      personal: false,
+      keep: true,
+    },
+  ];
+  const COUNTER = {
+    metricKey: "deltagare_test",
+    kind: "count_distinct" as const,
+    column: "referens",
+    positiveOf: "af_intakt",
+  };
+  const orders = () =>
+    addCounter(
+      initialMapping(ORDER_SOURCES, ORDER_SUGGESTIONS, {
+        datasetKey: "wb_ordrar",
+        templateName: "Fakturor",
+        catalog: CATALOG,
+      }),
+      COUNTER,
+    );
+  const messages = (s: MappingState) => validateMapping(s, CATALOG).map((p) => p.message);
+
+  it("makes the counted column the id and saves the counter with the template", () => {
+    const s = orders();
+    expect(s.fields.referens).toEqual({ type: "text", usage: "case_key" });
+    expect(messages(s)).toEqual(["Bolaget väljs vid varje uppladdning."]);
+    const config = toTemplateConfig(s, CATALOG);
+    expect(config).toMatchObject({
+      kind: "table",
+      counters: [COUNTER],
+      columns: expect.arrayContaining([
+        expect.objectContaining({ column: "referens", usage: "case_key" }),
+      ]),
+    });
+    const opened = fromTemplateConfig(config, ORDER_SOURCES, {
+      datasetKey: "wb_ordrar",
+      templateName: "Fakturor",
+      catalog: CATALOG,
+    });
+    expect(opened.counters).toEqual([COUNTER]);
+    expect(opened.fields.referens?.usage).toBe("case_key");
+  });
+
+  it("frees the id column again when the counter is removed", () => {
+    const s = removeCounter(orders(), "deltagare_test");
+    expect(s.counters).toEqual([]);
+    expect(s.fields.referens?.usage).toBe("ignore");
+  });
+
+  it("follows a rename of the id column", () => {
+    const s = renameSource(orders(), "referens", "ref");
+    expect(s.counters).toEqual([{ ...COUNTER, column: "ref" }]);
+    expect(messages(s)).toEqual(["Bolaget väljs vid varje uppladdning."]);
+  });
+
+  it("blocks a counter without its id column or amount, and an id nothing counts", () => {
+    expect(messages(setKeep(orders(), "referens", false))).toContain(
+      "”Räkna unika” använder kolumnen ”referens”, som inte finns.",
+    );
+    expect(messages(setField(orders(), "referens", { usage: "ignore" }))).toContain(
+      "Kolumnen ”referens” som räknas av ”Räkna unika” ska användas som ”Id”.",
+    );
+    expect(messages(setField(orders(), "belopp", { usage: "ignore" }))).toContain(
+      "”Räkna unika” räknar bara med AF-ersättning över noll: välj kolumnen med AF-ersättning.",
+    );
+    const lonely = { ...orders(), counters: [] };
+    expect(messages(lonely)).toContain(
+      "Kolumnen ”referens”: ett id används bara av verktyget ”Räkna unika”.",
+    );
+  });
+
+  it("never lets the id, or a column made from it, be grouped on", () => {
+    // The id column itself can only have one usage; a copy made by a step is caught.
+    const s = setField(
+      addStep(orders(), {
+        op: "classify",
+        column: "referens",
+        into: "kopia",
+        rules: [{ operator: "starts_with", value: "9", label: "Nio" }],
+        otherwise: "keep",
+        caseSensitive: false,
+      }),
+      "kopia",
+      { usage: "dimension", dimensionKey: "ort" },
+    );
+    expect(messages(s)).toContain(
+      "Kolumnen ”kopia” bygger på id-kolumnen ”referens” och kan inte grupperas på: id räknas men sparas aldrig.",
+    );
+  });
+
+  it("offers the id usage in table reports but no other case usage", () => {
+    expect(usagesFor("table")).toContain("case_key");
+    expect(usagesFor("table")).not.toContain("case_start");
   });
 });
 
@@ -630,6 +757,22 @@ describe("simulateColumns", () => {
       { op: "split", column: "a", mode: "year_month", into: ["år", "mån"] },
       { op: "constant", column: "k", value: "1" },
       { op: "unpivot", columns: ["d", "e"], nameColumn: "n", valueColumn: "v" },
+      {
+        op: "classify",
+        column: "bc",
+        into: "grupp",
+        rules: [{ operator: "contains", value: "x", label: "X" }],
+        otherwise: "keep",
+        caseSensitive: false,
+      },
+      {
+        op: "classify",
+        column: "k",
+        into: "k",
+        rules: [{ operator: "equals", value: "1", label: "Ett" }],
+        otherwise: "keep",
+        caseSensitive: false,
+      },
       { op: "reorder", order: ["k"] },
     ];
     const flow = simulateColumns(["a", "b", "c", "d", "e"], steps);
@@ -639,7 +782,7 @@ describe("simulateColumns", () => {
     };
     expect(flow.columns).toEqual(applySteps(table, steps, { aliases: {} }).table.columns);
     expect(flow.consumedBy).toEqual({ b: 0, c: 0, a: 1, d: 3, e: 3 });
-    expect(flow.createdBy).toEqual({ bc: 0, år: 1, mån: 1, k: 2, n: 3, v: 3 });
+    expect(flow.createdBy).toEqual({ bc: 0, år: 1, mån: 1, k: 2, n: 3, v: 3, grupp: 4 });
     expect(flow.broken).toEqual([]);
   });
 
