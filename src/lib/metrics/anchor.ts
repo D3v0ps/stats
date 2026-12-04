@@ -10,15 +10,19 @@ export const KEY_METRICS = ["resultat", "aktiva_deltagare", "timmar"] as const;
 /**
  * Pure selection: the latest month <= lastClosed where every required metric has data.
  * Falls back to the latest month any required metric has data, then to lastClosed itself.
+ * A required metric with no data up to lastClosed is not fed by any upload, so it is left
+ * out (as anchorHint does); otherwise no month could ever be complete.
  */
 export function pickAnchorMonth(
   coverage: Record<string, string[]>,
   required: readonly string[],
   lastClosed: Month,
 ): { month: Month; complete: boolean } {
-  const sets = required.map((key) => new Set(coverage[key] ?? []));
+  const sets = required
+    .map((key) => new Set((coverage[key] ?? []).filter((m) => compareMonths(m, lastClosed) <= 0)))
+    .filter((s) => s.size > 0);
   const candidates = new Set<string>();
-  for (const s of sets) for (const m of s) if (compareMonths(m, lastClosed) <= 0) candidates.add(m);
+  for (const s of sets) for (const m of s) candidates.add(m);
   const sorted = [...candidates].sort((a, b) => compareMonths(b, a));
   const complete = sorted.find((m) => sets.every((s) => s.has(m)));
   if (complete) return { month: complete, complete: true };
