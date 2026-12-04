@@ -1,5 +1,6 @@
 // Ready-made Utforska views: several metrics side by side for one breakdown, e.g. per kund:
-// timmar, fakturerat, TB1, TB-marginal, faktor, timpris and sjuktimmar.
+// timmar, fakturerat, TB1, TB-marginal, faktor and timpris. Utforska shows at most
+// MAX_METRICS side by side, so a preset holds no more.
 import type { MetricDefinition } from "@/lib/contracts/metric-query";
 
 export interface ExplorePreset {
@@ -13,7 +14,7 @@ export const EXPLORE_PRESETS: readonly ExplorePreset[] = [
   {
     id: "bemanning-kund",
     label: "Bemanning per kund",
-    metrics: ["timmar", "fakturerat_ip", "tb1", "tb_marginal", "faktor", "timpris", "sjuktimmar"],
+    metrics: ["timmar", "fakturerat_ip", "tb1", "tb_marginal", "faktor", "timpris"],
     groupBy: "kund",
   },
   {
