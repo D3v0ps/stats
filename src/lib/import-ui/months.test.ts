@@ -4,6 +4,8 @@ import { factsContentHash } from "@/lib/ingest/run";
 import {
   excludeMonths,
   formatMonthSpan,
+  guardConsequence,
+  guardSummary,
   monthGuard,
   monthOptions,
   monthsAfterExport,
@@ -223,17 +225,20 @@ describe("monthGuard", () => {
       {
         month: "2023-11",
         reason: "stray",
-        note: "nov 2023: 2 rader, 3\u00a0120\u00a0kr – enstaka rader utanför filens huvudperiod, till exempel sena fakturor för en äldre period. Tas inte med.",
+        why: "2 rader, 3\u00a0120\u00a0kr – enstaka rader utanför filens huvudperiod, till exempel sena fakturor för en äldre period.",
+        replaces: false,
       },
       {
         month: "2025-12",
         reason: "stray",
-        note: "dec 2025: 1 rad, 800\u00a0kr – enstaka rader utanför filens huvudperiod, till exempel sena fakturor för en äldre period. Tas inte med.",
+        why: "1 rad, 800\u00a0kr – enstaka rader utanför filens huvudperiod, till exempel sena fakturor för en äldre period.",
+        replaces: false,
       },
       {
         month: "2026-10",
         reason: "open",
-        note: "okt 2026: månaden är inte slut, så siffrorna är ofullständiga. Tas inte med.",
+        why: "Månaden är inte slut, så siffrorna är ofullständiga.",
+        replaces: false,
       },
     ]);
     // A month inside the main run is kept even when it is a weaker one (July).
@@ -253,15 +258,50 @@ describe("monthGuard", () => {
       ["2026-02", "thin"],
       ["2026-10", "open"],
     ]);
-    expect(guard[2]?.note).toBe(
-      "feb 2026: 120\u00a0000\u00a0kr mot 300\u00a0000\u00a0kr publicerat – filen verkar bara ha en del av månaden. Tas inte med (det publicerade värdet behålls).",
-    );
+    expect(guard[2]).toEqual({
+      month: "2026-02",
+      reason: "thin",
+      why: "120\u00a0000\u00a0kr mot 300\u00a0000\u00a0kr publicerat – filen verkar bara ha en del av månaden.",
+      replaces: true,
+    });
     // 90 000 against 100 000 published is a correction, not a partial month.
     expect(guard.map((g) => g.month)).not.toContain("2026-03");
   });
 
-  it("checks a single month, ledger files and lists for open months only", () => {
-    expect(monthGuard(result(["2026-09"]), [], NOW)).toEqual([]);
+  it("checks a single month against what is published", () => {
+    // A one-month correction export with a fraction of the published month.
+    const one = result(["2026-09"], {
+      totals: [{ metricKey: "af_intakt", company: "MBAB", month: "2026-09", value: 4_000 }],
+    });
+    expect(monthGuard(one, [], NOW)).toEqual([]);
+    const published = [{ metricKey: "af_intakt", month: "2026-09", value: 100_000 }];
+    expect(monthGuard(one, published, NOW, units)).toEqual([
+      {
+        month: "2026-09",
+        reason: "thin",
+        why: "4\u00a0000\u00a0kr mot 100\u00a0000\u00a0kr publicerat – filen verkar bara ha en del av månaden.",
+        replaces: true,
+      },
+    ]);
+  });
+
+  it("says what happens to a guarded month, following its box", () => {
+    const [stray] = monthGuard(invoices, [], NOW, units);
+    const [thin] = monthGuard(
+      invoices,
+      [{ metricKey: "af_intakt", month: "2023-11", value: 50_000 }],
+      NOW,
+      units,
+    );
+    expect(guardConsequence(stray!, false)).toBe("Tas inte med.");
+    expect(guardConsequence(stray!, true)).toBe("Tas med.");
+    expect(guardConsequence(thin!, false)).toBe("Tas inte med (det publicerade värdet behålls).");
+    expect(guardConsequence(thin!, true)).toBe("Tas med och ersätter det publicerade värdet.");
+    expect(guardSummary(1)).toBe("En månad lämnas utanför om du inte väljer annat.");
+    expect(guardSummary(20)).toBe("20 månader lämnas utanför om du inte väljer annat.");
+  });
+
+  it("checks ledger files and lists for open months only", () => {
     const ledger = { ...invoices, ledger: { rows: [], accounts: [], objects: [] } };
     expect(monthGuard(ledger as unknown as IngestResult, [], NOW).map((g) => g.reason)).toEqual([
       "open",

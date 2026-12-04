@@ -74,8 +74,23 @@ export type MonthGuardReason = "open" | "thin" | "stray";
 export interface MonthGuardEntry {
   month: string;
   reason: MonthGuardReason;
-  /** Swedish explanation for the review, starting with the month. */
-  note: string;
+  /** Why the month looks partial, in Swedish (the review names the month beside it). */
+  why: string;
+  /** The month has a published value that publishing it would replace. */
+  replaces: boolean;
+}
+
+/** What happens to a guarded month, following its "Ta med" box. */
+export function guardConsequence(entry: MonthGuardEntry, included: boolean): string {
+  if (included) return entry.replaces ? "Tas med och ersätter det publicerade värdet." : "Tas med.";
+  return entry.replaces ? "Tas inte med (det publicerade värdet behålls)." : "Tas inte med.";
+}
+
+/** The guard's heading: what happens by default, without judging the months. */
+export function guardSummary(count: number): string {
+  return count === 1
+    ? "En månad lämnas utanför om du inte väljer annat."
+    : `${formatNumber(count)} månader lämnas utanför om du inte väljer annat.`;
 }
 
 /** A metric's current published total for a month, summed over the upload's companies. */
@@ -158,7 +173,6 @@ export function monthGuard(
   }
   const hasPublished = (month: string) =>
     [...before.values()].some((m) => (m.get(month) ?? 0) !== 0);
-  const keeps = (month: string) => (hasPublished(month) ? " (det publicerade värdet behålls)" : "");
 
   // A month's size is its main metric (an amount when there is one): a count of distinct
   // participants stays sizeable for a month that holds a few late invoices.
@@ -170,14 +184,11 @@ export function monthGuard(
   const mainRun = longestRun(months.filter((m) => !small(m)));
 
   const out: MonthGuardEntry[] = [];
+  const push = (month: string, reason: MonthGuardReason, why: string) =>
+    out.push({ month, reason, why, replaces: hasPublished(month) });
   for (const month of months) {
-    const label = formatMonthShort(month);
     if (month >= current) {
-      out.push({
-        month,
-        reason: "open",
-        note: `${label}: månaden är inte slut, så siffrorna är ofullständiga. Tas inte med${keeps(month)}.`,
-      });
+      push(month, "open", "Månaden är inte slut, så siffrorna är ofullständiga.");
       continue;
     }
     if (result.ledger || result.asOfDate !== undefined) continue;
@@ -187,21 +198,21 @@ export function monthGuard(
       (k) => publishedOf(k) !== 0 && Math.abs(stagedOf(k)) < THIN_SHARE * Math.abs(publishedOf(k)),
     );
     if (thin !== undefined) {
-      out.push({
+      push(
         month,
-        reason: "thin",
-        note: `${label}: ${show(thin, stagedOf(thin))} mot ${show(thin, publishedOf(thin))} publicerat – filen verkar bara ha en del av månaden. Tas inte med${keeps(month)}.`,
-      });
+        "thin",
+        `${show(thin, stagedOf(thin))} mot ${show(thin, publishedOf(thin))} publicerat – filen verkar bara ha en del av månaden.`,
+      );
       continue;
     }
     // Small months are never part of the main run, which only needs to exist.
     if (mainRun.size > 0 && small(month)) {
       const n = rows.get(month)?.size ?? 0;
-      out.push({
+      push(
         month,
-        reason: "stray",
-        note: `${label}: ${formatNumber(n)} ${n === 1 ? "rad" : "rader"}, ${show(main!, stagedOf(main!))} – enstaka rader utanför filens huvudperiod, till exempel sena fakturor för en äldre period. Tas inte med${keeps(month)}.`,
-      });
+        "stray",
+        `${formatNumber(n)} ${n === 1 ? "rad" : "rader"}, ${show(main!, stagedOf(main!))} – enstaka rader utanför filens huvudperiod, till exempel sena fakturor för en äldre period.`,
+      );
     }
   }
   return out;

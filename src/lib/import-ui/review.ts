@@ -113,6 +113,18 @@ export function canAddValues(dimension: string): boolean {
   return !FIXED_VALUE_DIMENSIONS.has(dimension);
 }
 
+/**
+ * A hint above a dimension's unknown values where adding them as new is the wrong default:
+ * the sick report names customers as workplaces, mostly spelled otherwise than the
+ * Månadsavstämning, and a new value would split the sick hours from the customer's hours.
+ */
+export function unknownValuesHint(datasetKey: string, dimension: string): string | null {
+  if (datasetKey === "ip_franvaro" && dimension === "kund") {
+    return "Arbetsställena i sjukrapporten är oftast kunder som redan finns. Välj ”Samma som…” och kunden för dem, så hamnar sjuktimmarna på samma kund som de fakturerade timmarna.";
+  }
+  return null;
+}
+
 /** Existing values of a dimension for the "Samma som…" picker, sorted by label. */
 export function existingValues(
   entry: DictionaryEntry | undefined,

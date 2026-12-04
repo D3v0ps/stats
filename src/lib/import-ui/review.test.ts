@@ -18,6 +18,7 @@ import {
   scopeKostnadsstalle,
   splitIssues,
   templateMetricKeys,
+  unknownValuesHint,
   withResolvedValues,
   type DictionaryEntry,
 } from "./review";
@@ -209,6 +210,14 @@ describe("canAddValues", () => {
     expect(canAddValues("kund")).toBe(true);
     expect(canAddValues("verksamhet")).toBe(true);
     expect(canAddValues("kontogrupp")).toBe(false);
+  });
+});
+
+describe("unknownValuesHint", () => {
+  it("steers the sick report's workplaces to existing customers, and nothing else", () => {
+    expect(unknownValuesHint("ip_franvaro", "kund")).toMatch(/^Arbetsställena i sjukrapporten/);
+    expect(unknownValuesHint("ip_timmar", "kund")).toBeNull();
+    expect(unknownValuesHint("ip_franvaro", "franvarotyp")).toBeNull();
   });
 });
 

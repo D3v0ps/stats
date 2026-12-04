@@ -18,6 +18,8 @@ import { progressPercent } from "@/lib/import-ui/chunking";
 import {
   excludeMonths,
   formatMonthSpan,
+  guardConsequence,
+  guardSummary,
   monthGuard,
   openMonths,
   resultMonths,
@@ -243,7 +245,7 @@ export function ReviewPanel({
       const months = resultMonths(result);
       const metricKeys = [...new Set(result.totals.map((t) => t.metricKey))];
       const compared = !result.ledger && result.asOfDate === undefined;
-      if (compared && months.length > 1 && metricKeys.length > 0 && result.companies.length > 0) {
+      if (compared && months.length > 0 && metricKeys.length > 0 && result.companies.length > 0) {
         try {
           const r = await publishedTotalsAction({
             metricKeys,
@@ -497,12 +499,7 @@ export function ReviewPanel({
           className="rounded-lg bg-ljusgra-100 p-3 text-sm"
           data-testid="month-guard"
         >
-          <summary className="cursor-pointer font-medium">
-            {guarded.length === 1
-              ? "En månad ser ofullständig ut"
-              : `${formatNumber(guarded.length)} månader ser ofullständiga ut`}{" "}
-            och lämnas utanför om du inte väljer annat.
-          </summary>
+          <summary className="cursor-pointer font-medium">{guardSummary(guarded.length)}</summary>
           <div className="flex flex-col gap-3 pt-3">
             {guarded.map((g) => (
               <label key={g.month} className="flex items-start gap-3">
@@ -524,7 +521,9 @@ export function ReviewPanel({
                 />
                 <span>
                   Ta med {formatMonthShort(g.month)}
-                  <span className="block text-muted-foreground">{g.note}</span>
+                  <span className="block text-muted-foreground">
+                    {g.why} {guardConsequence(g, kept.has(g.month))}
+                  </span>
                 </span>
               </label>
             ))}
@@ -550,6 +549,7 @@ export function ReviewPanel({
         ) : null}
         {phase.kind === "values" ? (
           <UnknownValues
+            datasetKey={result.datasetKey}
             groups={phase.resolution.unknown}
             dictionary={dict}
             busy={busy}

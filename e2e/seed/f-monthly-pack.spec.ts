@@ -134,6 +134,7 @@ test("the pack: read without a mapping, customers asked once, stray months left 
     await expect(unknown).toContainText(
       `Kund (${formatNumber(Object.keys(WORKPLACE_OF).length)} nya)`,
     );
+    await expect(unknown.getByTestId("unknown-values-hint")).toContainText("Samma som…");
     for (const [workplace, customer] of Object.entries(WORKPLACE_OF)) {
       await sick.getByLabel(`${workplace} är samma som`).selectOption({ label: customer });
     }
@@ -144,17 +145,27 @@ test("the pack: read without a mapping, customers asked once, stray months left 
     await expectPhase(invoices, "ready");
     const guard = invoices.getByTestId("month-guard");
     await expect(guard).toContainText(
-      `${formatNumber(2)} månader ser ofullständiga ut och lämnas utanför om du inte väljer annat.`,
+      `${formatNumber(2)} månader lämnas utanför om du inte väljer annat.`,
     );
+    const labelOf = (month: string) =>
+      guard.locator("label").filter({ has: page.getByTestId(`include-month-${month}`) });
     for (const month of STRAY_MONTHS) {
-      const include = invoices.getByTestId(`include-month-${month}`);
-      await expect(include).not.toBeChecked();
-      const label = guard
-        .locator("label")
-        .filter({ has: page.getByTestId(`include-month-${month}`) });
-      await expect(label).toContainText("enstaka rader utanför filens huvudperiod");
+      await expect(invoices.getByTestId(`include-month-${month}`)).not.toBeChecked();
+      await expect(labelOf(month)).toContainText("enstaka rader utanför filens huvudperiod");
+      await expect(labelOf(month)).toContainText("Tas inte med.");
       await expect(comparisonRow(invoices, "af_intakt", month)).toHaveCount(0);
     }
+
+    // "Ta med" takes a guarded month back in, and unticking leaves it out again.
+    const include = invoices.getByTestId("include-month-2024-05");
+    await include.check();
+    await expect(comparisonRow(invoices, "af_intakt", "2024-05")).toHaveCount(1, SLOW);
+    await expectPhase(invoices, "ready");
+    await expect(labelOf("2024-05")).toContainText("Tas med.");
+    await include.uncheck();
+    await expect(comparisonRow(invoices, "af_intakt", "2024-05")).toHaveCount(0, SLOW);
+    await expectPhase(invoices, "ready");
+    await expect(labelOf("2024-05")).toContainText("Tas inte med.");
   });
 
   await test.step("every review matches the truth", async () => {

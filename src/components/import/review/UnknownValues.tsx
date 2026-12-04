@@ -5,6 +5,7 @@ import { formatNumber } from "@/lib/core/format-sv";
 import {
   canAddValues,
   existingValues,
+  unknownValuesHint,
   type DictionaryEntry,
   type UnknownGroup,
 } from "@/lib/import-ui/review";
@@ -12,6 +13,7 @@ import { NativeSelect } from "../fields";
 
 /** Values the catalog does not know yet: add as new, or say it is the same as an existing one. */
 export function UnknownValues({
+  datasetKey,
   groups,
   dictionary,
   busy,
@@ -19,6 +21,7 @@ export function UnknownValues({
   onAddAll,
   onSameAs,
 }: {
+  datasetKey: string;
   groups: UnknownGroup[];
   dictionary: Record<string, DictionaryEntry>;
   busy: boolean;
@@ -40,6 +43,7 @@ export function UnknownValues({
           label: v.label,
         }));
         const addable = canAddValues(g.dimension);
+        const hint = unknownValuesHint(datasetKey, g.dimension);
         return (
           <div key={g.dimension} className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -63,6 +67,11 @@ export function UnknownValues({
             {!addable ? (
               <p className="text-sm text-muted-foreground">
                 {g.label} är en fast lista. Välj vilket befintligt värde varje rad är.
+              </p>
+            ) : null}
+            {hint ? (
+              <p className="text-sm text-muted-foreground" data-testid="unknown-values-hint">
+                {hint}
               </p>
             ) : null}
             <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
