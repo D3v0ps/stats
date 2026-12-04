@@ -26,7 +26,8 @@ export const SIE_FIXTURES = join(ROOT, "fixtures/sie");
 export interface ManifestEntry {
   file: string;
   truth: string;
-  datasetKey: string | null;
+  /** One per template: the monthly reconciliation feeds two datasets. */
+  datasetKeys: string[];
   kind: "table" | "cases" | "reference";
   companies: CompanyCode[];
   scenario: "utfall" | "budget";
@@ -36,6 +37,10 @@ export interface ManifestEntry {
   templates: unknown[];
   sameTruthAs?: string;
   drift?: { fromTemplateOf: string; added: string[]; removed: string[]; compatible: boolean };
+  /** xlsx: one entry per sheet, the sheet the templates read first. */
+  layout: { sheet: string }[] | { headerLine: number };
+  builtinTemplates?: boolean;
+  strayMonths?: string[];
 }
 
 const TruthFactSchema = FactDraftSchema.omit({ sourceRows: true }).strict();

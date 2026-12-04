@@ -31,6 +31,7 @@ import {
 import {
   createMetric,
   findPublishedFiles,
+  publishedMonthTotals,
   type CreatedMetric,
   type PublishedFile,
 } from "@/lib/db/repo/import-extra";
@@ -43,6 +44,7 @@ import {
   EnsureValuesInputSchema,
   FindPublishedInputSchema,
   INVALID_INPUT,
+  PublishedTotalsInputSchema,
   SaveTemplateInputSchema,
   StageFactsInputSchema,
   StageLedgerInputSchema,
@@ -161,6 +163,17 @@ export async function stageLedgerAction(input: unknown): Promise<ActionResult<Le
   return run(StageLedgerInputSchema, input, (db, d) =>
     stageLedger(db, d.uploadId, { rows: d.rows, accounts: d.accounts, objects: d.objects }),
   );
+}
+
+/** Published totals per metric and month, for the review's month guard (before staging). */
+export async function publishedTotalsAction(input: {
+  metricKeys: string[];
+  companies: ("MBAB" | "MBR")[];
+  scenario: "utfall" | "budget";
+  from: string;
+  to: string;
+}): Promise<ActionResult<{ metricKey: string; month: string; value: number }[]>> {
+  return run(PublishedTotalsInputSchema, input, (db, d) => publishedMonthTotals(db, d));
 }
 
 export async function compareUploadAction(input: {

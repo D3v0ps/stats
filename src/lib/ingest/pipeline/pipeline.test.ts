@@ -61,6 +61,30 @@ describe("applySteps", () => {
     expect(r.skipped.map((s) => s.sourceRow)).toEqual([4, 5]);
   });
 
+  it("reports the rows a classify whitelist and its filter remove", () => {
+    const r = applySteps(
+      base,
+      [
+        step({
+          op: "classify",
+          column: "status",
+          into: "attest",
+          rules: [{ operator: "equals", value: "attesterad", label: "Ja" }],
+          otherwise: "empty",
+        }),
+        step({ op: "filter", column: "attest", operator: "empty" }),
+      ],
+      ctx,
+    );
+    expect(r.table.columns).toEqual(["kund", "program", "timmar", "status", "attest"]);
+    expect(r.table.rows.map((x) => x.sourceRow)).toEqual([2, 3]);
+    expect(r.skipped).toEqual([
+      { sourceRow: 4, reason: "filtered", detail: "Steg 2: attest är tom" },
+      { sourceRow: 5, reason: "filtered", detail: "Steg 2: attest är tom" },
+    ]);
+    expect(r.issues).toEqual([]);
+  });
+
   it("never mutates its input", () => {
     const snapshot = structuredClone(base);
     applySteps(base, steps, ctx);
@@ -181,6 +205,21 @@ const stepArb: fc.Arbitrary<Step> = fc
     fc.record({ op: fc.constant("fill_down"), column: name }),
     fc.record({ op: fc.constant("negate"), column: name }),
     fc.record({ op: fc.constant("constant"), column: name, value: fc.constantFrom("MBAB", "") }),
+    fc.record({
+      op: fc.constant("classify"),
+      column: name,
+      into: name,
+      rules: fc.array(
+        fc.record({
+          operator: fc.constantFrom("contains", "starts_with", "ends_with", "equals"),
+          value: fc.constantFrom("x", "krom", "1", "anna"),
+          label: fc.constantFrom("X", "KROM", "Ett"),
+        }),
+        { minLength: 1, maxLength: 3 },
+      ),
+      otherwise: fc.constantFrom("keep", "empty"),
+      caseSensitive: fc.boolean(),
+    }),
   )
   .map((s) => StepSchema.parse(s));
 

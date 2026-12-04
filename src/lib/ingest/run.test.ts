@@ -436,6 +436,131 @@ describe("runTemplate – cases template on a Workbuster-style CSV", () => {
   });
 });
 
+describe("runTemplate – participants counted, never stored", () => {
+  // Invented references, projects and coaches in a Workbuster-like invoice sheet.
+  const REFS = ["900000101", "900000102", "900000103"];
+  const bytes = xlsxBytes([
+    {
+      name: "Fakturor",
+      rows: [
+        ["Genomförandereferens", "Projekt", "Period", "Belopp", "Ansvarig coach", "Avsändare"],
+        [
+          REFS[0]!,
+          "Exempelgatan 1 - ROM2 Nivå A",
+          "2026-03-01 - 2026-03-31",
+          1000,
+          "Coach Ett",
+          "Miljonbemanning AB\n5569599318",
+        ],
+        [
+          REFS[1]!,
+          "KVL Norrby Nivå B",
+          "2026-03-01 - 2026-03-31",
+          "tusen",
+          "Coach Två",
+          "Miljonbemanning AB\n5569599318",
+        ],
+        [
+          REFS[2]!,
+          "KVL Norrby Nivå B",
+          "2026-03-01 - 2026-03-31",
+          500,
+          null,
+          "Miljonbemanning AB\n5569599318",
+        ],
+        [
+          REFS[2]!,
+          "KVL Norrby Nivå B",
+          "2026-03-10 - 2026-03-10",
+          -500,
+          null,
+          "Miljonbemanning AB\n5569599318",
+        ],
+      ],
+    },
+  ]);
+  const template = ImportTemplateSchema.parse({
+    datasetKey: "wb_ordrar",
+    name: "Fakturor",
+    headerSignature: [
+      "genomförandereferens",
+      "projekt",
+      "period",
+      "belopp",
+      "ansvarig coach",
+      "avsändare",
+    ],
+    config: {
+      kind: "table",
+      steps: [
+        { op: "drop", column: "ansvarig coach" },
+        {
+          op: "split",
+          column: "period",
+          mode: "delimiter",
+          delimiter: " - ",
+          into: ["start", "slut"],
+        },
+        {
+          op: "classify",
+          column: "projekt",
+          into: "verksamhet",
+          rules: [
+            { operator: "contains", value: "rom2", label: "ROM2" },
+            { operator: "starts_with", value: "kvl", label: "KVL" },
+          ],
+        },
+      ],
+      columns: [
+        { column: "ansvarig coach", type: "text", usage: "ignore", personal: true, keep: false },
+        { column: "genomförandereferens", type: "text", usage: "case_key" },
+        { column: "projekt", type: "text", usage: "ignore" },
+        { column: "verksamhet", type: "text", usage: "dimension", dimensionKey: "verksamhet" },
+        { column: "start", type: "date", usage: "period" },
+        { column: "slut", type: "date", usage: "ignore" },
+        { column: "belopp", type: "amount", usage: "measure", metricKey: "af_intakt" },
+        { column: "avsändare", type: "text", usage: "company" },
+      ],
+      counters: [
+        {
+          kind: "count_distinct",
+          metricKey: "fakturerade_deltagare",
+          column: "genomförandereferens",
+          positiveOf: "af_intakt",
+        },
+      ],
+      period: { kind: "column", column: "start" },
+      company: { kind: "column", column: "avsändare", mapping: {} },
+    },
+  });
+
+  it("counts the participants per group with no reference anywhere in the result", async () => {
+    const result = await runTemplate(
+      readWorkbook(bytes, "fakturor.xlsx"),
+      template,
+      {},
+      {
+        aliases: {},
+        fileSha256: "0".repeat(64),
+        fileSize: bytes.length,
+      },
+    );
+    expect(
+      result.facts
+        .filter((f) => f.metricKey === "fakturerade_deltagare")
+        .map((f) => [f.company, f.month, f.dims.verksamhet, f.value]),
+    ).toEqual([
+      ["MBAB", "2026-03", "KVL", 0],
+      ["MBAB", "2026-03", "ROM2", 1],
+    ]);
+    // The unparseable amount is reported (its cell, not the reference).
+    expect(result.report.issues.map((i) => i.value)).toEqual(["tusen"]);
+    const text = JSON.stringify(result);
+    for (const ref of REFS) expect(text).not.toContain(ref);
+    expect(text).not.toContain("Coach");
+  });
+});
+
 describe("runTemplate – other inputs", () => {
   it("reads an HTML '.xls' export end-to-end", async () => {
     const html = `<html><body><table>
@@ -550,6 +675,73 @@ describe("runTemplate – other inputs", () => {
   });
 });
 
+describe("runTemplate – stacked month blocks", () => {
+  const header = ["Kund", "År/månad", "Timmar", "Inkomst", "Lön", "TB 1 (%)", "Faktor"];
+  const bytes = xlsxBytes([
+    {
+      name: "2024 ",
+      rows: [
+        header,
+        ["Kundbolag Alfa AB", "2024-01", 100, 50000, 30000, 10, 1.67],
+        ["Kundbolag Beta AB", "2024-01", 50, 20000, 12000, 8, 1.67],
+        [],
+        [null, null, 150, 70000, 42000, 9.5, 1.67],
+        [],
+        ["Koncern (Kund)", "År/månad", "Timmar", "Intäkt", "Lön", "TB", "Faktor"],
+        ["Kundbolag Alfa AB", "2024 - 2", 90, 45000, 27000, 11, 1.67],
+        ["Kundbolag Beta AB", "2024 - 2", 20, 8000, 4800, 9, 1.67],
+        // A month typed so it cannot be read: its numbers must not vanish quietly.
+        ["Kundbolag Gamma AB", "2024 -- 2", 5, 2000, 1200, 10, 1.67],
+        [],
+        [null, null, 115, 55000, 34234.56, 10, 1.65],
+        [],
+        header,
+        ["Kundbolag Alfa AB", "2024-03", 80, 40000, 24000, 10, 1.67],
+        ["Kundbolag Beta AB", "2024-03", 30, 12000, 7200, 9, 1.67],
+        [null, null, 110, 52000, 31200, 9.5, 1.67],
+      ],
+    },
+  ]);
+  const template: ImportTemplate = ImportTemplateSchema.parse({
+    datasetKey: "ip_timmar",
+    name: "Månadsavstämning",
+    headerSignature: ["kund", "år/månad", "timmar", "inkomst", "lön", "tb 1 (%)", "faktor"],
+    config: {
+      kind: "table",
+      columns: [
+        { column: "kund", type: "text", usage: "dimension", dimensionKey: "kund" },
+        { column: "år/månad", type: "date", usage: "period" },
+        { column: "timmar", type: "hours", usage: "measure", metricKey: "timmar" },
+        ...["inkomst", "lön", "tb 1 (%)", "faktor"].map((column) => ({
+          column,
+          type: "number",
+          usage: "ignore",
+        })),
+      ],
+      period: { kind: "column", column: "år/månad" },
+      company: { kind: "fixed", company: "MBAB" },
+    },
+  });
+
+  it("reads every block once and warns about lost numbers and an odd subtotal", async () => {
+    const r = await runTemplate(
+      readWorkbook(bytes, "manadsavstamning.xlsx"),
+      template,
+      {},
+      { aliases: {}, fileSha256: "0".repeat(64), fileSize: bytes.length },
+    );
+    expect(r.totals).toEqual([
+      { metricKey: "timmar", company: "MBAB", month: "2024-01", value: 150 },
+      { metricKey: "timmar", company: "MBAB", month: "2024-02", value: 110 },
+      { metricKey: "timmar", company: "MBAB", month: "2024-03", value: 110 },
+    ]);
+    expect(r.report.warnings).toEqual([
+      '1 rad med siffror kunde inte läsas: Ogiltigt datum "2024 -- 2" (1).',
+      "Delsumman på rad 12 avviker från raderna ovanför för Lön.",
+    ]);
+  });
+});
+
 describe("loadTable and factsContentHash", () => {
   it("loads the hinted sheet and builds the working table", () => {
     const wb = readWorkbook(timmarFile(ROWS), "x.xlsx");
@@ -565,6 +757,83 @@ describe("loadTable and factsContentHash", () => {
       "status",
     ]);
     expect(working.rows[0]!.values.datum).toBe("2026-09-01");
+  });
+
+  it("reads the sheet recognition chose exactly, over the template's hint", async () => {
+    const block = (kund: string, hours: number) => [
+      ["Kund", "Timmar"],
+      [kund, hours],
+      ["Beta AB", 2],
+    ];
+    const bytes = xlsxBytes([
+      { name: "2025", rows: block("Acme AB", 5) },
+      { name: "2026 ", rows: block("Acme AB", 7) },
+    ]);
+    const wb = readWorkbook(bytes, "manadsavstamning.xlsx");
+    expect(loadTable(wb, { sheetHint: "2025" }).sheet.name).toBe("2025");
+    expect(loadTable(wb, { sheetHint: "2025", sheetName: "2026 " }).sheet.name).toBe("2026 ");
+    expect(() => loadTable(wb, { sheetName: "2027" })).toThrow(
+      new IngestError("Bladet ”2027” finns inte i filen."),
+    );
+
+    const template: ImportTemplate = ImportTemplateSchema.parse({
+      datasetKey: "ip_timmar",
+      name: "Månadsavstämning",
+      headerSignature: ["kund", "timmar"],
+      sheetHint: "2025",
+      config: {
+        kind: "table",
+        steps: [],
+        columns: [
+          { column: "kund", type: "text", usage: "dimension", dimensionKey: "kund" },
+          { column: "timmar", type: "hours", usage: "measure", metricKey: "timmar" },
+        ],
+        period: { kind: "per_upload" },
+        company: { kind: "fixed", company: "MBAB" },
+      },
+    });
+    const ctx = { aliases: {}, fileSha256: "0".repeat(64), fileSize: bytes.length };
+    const run = (sheetName?: string) =>
+      runTemplate(wb, template, { month: "2026-01" }, { ...ctx, sheetName });
+    expect((await run()).totals[0]?.value).toBe(7);
+    const following = await run("2026 ");
+    expect(following.totals[0]?.value).toBe(9);
+    expect(following.report.sheet).toBe("2026 ");
+  });
+
+  it("warns when a template that books one month meets dates in several months", async () => {
+    const rows = (dates: string[]) =>
+      utf8(`Kund;Datum;Timmar\n${dates.map((d, i) => `Kund ${i};${d};8`).join("\n")}\n`);
+    const template: ImportTemplate = ImportTemplateSchema.parse({
+      datasetKey: "ip_timmar",
+      name: "Timmar per månad",
+      headerSignature: ["kund", "datum", "timmar"],
+      config: {
+        kind: "table",
+        steps: [],
+        columns: [
+          { column: "kund", type: "text", usage: "dimension", dimensionKey: "kund" },
+          { column: "datum", type: "date", usage: "ignore" },
+          { column: "timmar", type: "hours", usage: "measure", metricKey: "timmar" },
+        ],
+        period: { kind: "per_upload" },
+        company: { kind: "fixed", company: "MBAB" },
+      },
+    });
+    const run = async (dates: string[]) => {
+      const bytes = rows(dates);
+      const r = await runTemplate(
+        readWorkbook(bytes, "timmar.csv"),
+        template,
+        { month: "2026-10" },
+        { aliases: {}, fileSha256: "0".repeat(64), fileSize: bytes.length },
+      );
+      return r.report.warnings;
+    };
+    expect(await run(["2026-01-05", "2026-05-11", "2026-10-02"])).toContain(
+      "Kolumnen ”datum” har datum i flera månader (jan 2026 – okt 2026), men hela filen bokförs på okt 2026. Kontrollera att filen bara gäller en månad.",
+    );
+    expect(await run(["2026-10-01", "2026-10-15", "2026-10-30"])).toEqual([]);
   });
 
   it("ignores source rows and order but not values or dims", async () => {

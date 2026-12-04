@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inferColumnType, isLockedRemoved, suggestMappings } from "./columns";
+import { inferColumnType, isLockedRemoved, metricsNamedBy, suggestMappings } from "./columns";
 import type { CellValue, WorkingTable } from "./working";
 
 function table(
@@ -216,6 +216,87 @@ describe("suggestMappings", () => {
     expect(x[1]!.dimensionKey).toBe("verksamhet");
   });
 
+  it("prefers a period-named date and never takes a start, end or due date", () => {
+    const dates = ["2026-01-05", "2026-02-05"];
+    const x = suggestMappings(
+      table(
+        ["startdatum", "fakturadatum", "förfallodatum", "timmar"],
+        dates.map((d) => [d, d, d, 8]),
+      ),
+      { datasetKey: "ip_timmar" },
+    );
+    expect(x.map((c) => c.usage)).toEqual(["ignore", "period", "ignore", "measure"]);
+    const y = suggestMappings(
+      table(
+        ["startdatum", "timmar"],
+        dates.map((d) => [d, 8]),
+      ),
+      { datasetKey: "ip_timmar" },
+    );
+    expect(y[0]).toMatchObject({ usage: "ignore" });
+  });
+
+  it("gives a metric to one column only and never by the unit alone", () => {
+    const x = suggestMappings(
+      table(
+        ["timmar", "antal timmar", "frånvarotimmar"],
+        [
+          [8, 8, 2],
+          [7, 7, 1],
+        ],
+      ),
+      { datasetKey: "ip_timmar" },
+    );
+    expect(x.map((c) => [c.usage, c.metricKey])).toEqual([
+      ["measure", "timmar"],
+      ["ignore", undefined],
+      ["ignore", undefined],
+    ]);
+    // Absence hours alone are still not billed hours.
+    expect(
+      suggestMappings(table(["frånvarotimmar"], [[2]]), { datasetKey: "ip_timmar" })[0],
+    ).toMatchObject({ usage: "ignore" });
+    // Without a dataset every number stays a measure to choose a metric for.
+    expect(suggestMappings(table(["antal timmar"], [[8]]))[0]).toMatchObject({ usage: "measure" });
+  });
+
+  it("gives a dimension to the label beside its id, or to the id for konsult", () => {
+    const sales = suggestMappings(
+      table(
+        ["fakturanr", "kundnr", "kund", "fakturadatum", "belopp exkl. moms", "moms", "totalt"],
+        [
+          ["5001", "101", "Kundbolag Alfa AB", "2026-03-01", "1 000 kr", "250 kr", "1 250 kr"],
+          ["5002", "102", "Kundbolag Beta AB", "2026-03-02", "2 000 kr", "500 kr", "2 500 kr"],
+        ],
+      ),
+      { datasetKey: "fx_kundforsaljning" },
+    );
+    expect(sales.map((c) => [c.column, c.usage, c.dimensionKey ?? c.metricKey])).toEqual([
+      ["fakturanr", "ignore", undefined],
+      ["kundnr", "ignore", undefined],
+      ["kund", "dimension", "kund"],
+      ["fakturadatum", "period", undefined],
+      ["belopp exkl. moms", "measure", "fakturerat_kund"],
+      ["moms", "ignore", undefined],
+      ["totalt", "ignore", undefined],
+    ]);
+    const hours = suggestMappings(
+      table(
+        ["konsult", "anställnings id", "timmar"],
+        [
+          ["K-12", "1001", 8],
+          ["K-13", "1002", 7],
+        ],
+      ),
+      { datasetKey: "ip_timmar" },
+    );
+    expect(hours.map((c) => [c.usage, c.dimensionKey])).toEqual([
+      ["ignore", undefined],
+      ["dimension", "konsult"],
+      ["measure", undefined],
+    ]);
+  });
+
   it("does not pick a measure metric across datasets", () => {
     const x = suggestMappings(table(["belopp"], [[100]]), { datasetKey: "ip_fakturering" });
     expect(x[0]!.metricKey).toBeUndefined();
@@ -223,6 +304,35 @@ describe("suggestMappings", () => {
       datasetKey: "ip_fakturering",
     });
     expect(y.map((c) => c.metricKey)).toEqual(["fakturerat_ip", "lonekostnad"]);
+  });
+
+  it("keeps billed hours and sick hours apart in both directions", () => {
+    const hours = table(
+      ["timmar", "frånvarotimmar"],
+      [
+        [7.5, 3.5],
+        [8, 4.25],
+      ],
+    );
+    expect(suggestMappings(hours, { datasetKey: "ip_franvaro" }).map((c) => c.metricKey)).toEqual([
+      undefined,
+      "sjuktimmar",
+    ]);
+    expect(suggestMappings(hours, { datasetKey: "ip_timmar" }).map((c) => c.metricKey)).toEqual([
+      "timmar",
+      undefined,
+    ]);
+  });
+});
+
+describe("metricsNamedBy", () => {
+  it("lists the metrics a header names in words, never by unit", () => {
+    expect(metricsNamedBy("Frånvarotimmar", "ip_franvaro")).toEqual(["sjuktimmar"]);
+    expect(metricsNamedBy("Timmar", "ip_franvaro")).toEqual([]);
+    expect(metricsNamedBy("Inkomst", "ip_fakturering")).toEqual(["fakturerat_ip"]);
+    expect(metricsNamedBy("Fakturerat belopp (exkl. moms)", "wb_ordrar")).toEqual(["af_intakt"]);
+    expect(metricsNamedBy("Fakturerat belopp (inkl. moms)", "wb_ordrar")).toEqual([]);
+    expect(metricsNamedBy("Antal", "ip_timmar")).toEqual([]);
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CATALOG_METRICS } from "@/lib/contracts/catalog";
 import { COMPANY_FILTER_LABELS } from "@/lib/contracts/domain";
 import { DashboardSpecSchema } from "@/lib/contracts/dashboard";
-import { resolveWidget } from "@/lib/metrics";
+import { KEY_METRICS, resolveWidget } from "@/lib/metrics";
 import {
   BUDGET_ONLY_WIDGET_IDS,
   DEFAULT_DASHBOARD,
@@ -17,6 +17,7 @@ import {
 } from "./load-dashboard";
 import { definitionMap } from "./metrics-meta";
 import { ANCHOR, DEFINITIONS, DIMENSIONS, FILTERS, T, buildSource } from "./test-data";
+import { producible, producibleBreakdown } from "./test-producible";
 
 const ctx = (source = buildSource()) => ({
   source,
@@ -47,16 +48,37 @@ describe("default dashboard spec", () => {
     expect(kpis).toEqual([
       "resultat",
       "intakter",
-      "aktiva_deltagare",
+      "af_intakt",
+      "fakturerade_deltagare",
       "timmar",
-      "konsulter",
-      "resultatandel",
+      "tb1",
+      "resultatmarginal",
+      "tb_marginal",
       "faktor",
       "sjukfranvaro",
-      "nya_deltagare",
+    ]);
+    const charts = orderedWidgets(DEFAULT_DASHBOARD)
+      .filter((w) => w.viz !== "kpi")
+      .map((w) => [w.viz, w.metricKey, w.groupBy ?? null]);
+    expect(charts).toEqual([
+      ["line", "resultat", null],
+      ["stacked_company", "resultat", null],
+      ["bar", "resultat", "kostnadsstalle"],
+      ["bar", "af_intakt", "verksamhet"],
+      ["toplist", "timmar", "kund"],
+      ["bar", "intakter", null],
     ]);
     const toplist = DEFAULT_DASHBOARD.widgets.find((w) => w.viz === "toplist");
     expect(toplist).toMatchObject({ metricKey: "timmar", groupBy: "kund", topN: 8 });
+  });
+
+  it("shows only metrics the monthly pack produces: SIE, the built-in templates, formulas", () => {
+    const shown = [...DEFAULT_DASHBOARD.widgets.map((w) => w.metricKey), ...KEY_METRICS];
+    expect(shown.filter((k) => !producible(k))).toEqual([]);
+    // Breakdowns are dimensions those files carry.
+    for (const w of DEFAULT_DASHBOARD.widgets) {
+      if (w.groupBy) expect(producibleBreakdown(w.metricKey, w.groupBy), w.id).toBe(true);
+    }
   });
 
   it("prefers a valid saved dashboard and falls back otherwise", () => {
@@ -166,7 +188,7 @@ describe("loading dashboard widgets", () => {
       { label: "IKEA", href: `/utforska/kund/${T.ikea}` },
     ]);
     const bars = await loadWidget(
-      DEFAULT_DASHBOARD.widgets.find((w) => w.id === "deltagare-per-verksamhet")!,
+      DEFAULT_DASHBOARD.widgets.find((w) => w.id === "af-intakt-per-verksamhet")!,
       ctx(),
     );
     expect(bars.categoryLinks.map((l) => l.href)).toEqual([

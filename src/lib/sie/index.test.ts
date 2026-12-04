@@ -8,6 +8,7 @@ import {
 } from "@/lib/contracts";
 import { decodeCp437, encodeCp437 } from "@/lib/core/cp437";
 import { monthRange } from "@/lib/core/month";
+import { basAccountName } from "./bas";
 import { canonicalLedger, ingestSie } from "./index";
 import { sha256Hex } from "./sha256";
 import { readSieFixture, readSieTruth, SIE_FIXTURES } from "./test-fixtures";
@@ -51,7 +52,7 @@ describe.each(SIE_FIXTURES)("ingestSie(%s)", (name) => {
       size: bytes.length,
     });
     expect(r.contentHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(r.asOfDate).toBe("2026-10-05");
+    expect(r.asOfDate).toBe(truth.gen.date);
     expect(r.report.encoding).toBe(truth.encoding);
     expect(r.report.issues).toEqual([]);
     expect(r.report.rowsRead).toBeGreaterThan(0);
@@ -125,17 +126,31 @@ describe.each(SIE_FIXTURES)("ingestSie(%s)", (name) => {
       expect(r.ledger?.objects).toEqual([]);
       return;
     }
+    // Booked accounts without #KONTO are named from the BAS chart when it has them (8980).
+    const unnamed = [
+      ...new Set(Object.values(truth.years).flatMap((y) => Object.keys(y.accountMonth))),
+    ].filter((a) => truth.accounts[a] === undefined);
+    const names = {
+      ...truth.accounts,
+      ...Object.fromEntries(unnamed.map((a) => [a, basAccountName(Number(a))])),
+    };
     expect(r.ledger?.accounts).toEqual(
-      Object.entries(truth.accounts)
+      Object.entries(names)
         .filter(([a]) => Number(a) >= 3000 && Number(a) <= 8999)
+        .sort(([a], [b]) => Number(a) - Number(b))
         .map(([account, accountName]) => ({
           company: truth.company,
           account: Number(account),
           name: accountName,
         })),
     );
+    // Only kostnadsställen that carry amounts become objects.
+    const booked = new Set(
+      Object.values(truth.years).flatMap((y) => Object.keys(y.objectAccountMonth["1"] ?? {})),
+    );
     expect(r.ledger?.objects).toEqual(
       Object.entries(truth.objects["1"] ?? {})
+        .filter(([code]) => booked.has(code))
         .map(([code, objectName]) => ({ company: truth.company, dimNo: 1, code, name: objectName }))
         .sort((a, b) => (a.code < b.code ? -1 : 1)),
     );
@@ -263,5 +278,59 @@ describe("ingestSie specifics", () => {
     expect(r.report.issues).toEqual([
       { sourceRow: 6, column: "#RES", value: "x", message: "Ogiltigt belopp", severity: "warning" },
     ]);
+  });
+
+  it("stages the closing account 8999 but leaves it out of the result totals", async () => {
+    const text = [
+      "#FORMAT PC8",
+      "#SIETYP 4",
+      "#ORGNR 556959-9318",
+      "#RAR 0 20260101 20261231",
+      "#RAR -1 20250101 20251231",
+      '#KONTO 3041 "Försäljning"',
+      '#KONTO 8999 "Årets resultat"',
+      "#RES 0 3041 -15.00",
+      "#RES -1 3041 -20.00",
+      "#RES -1 8999 20.00",
+      "#PSALDO 0 202601 3041 {} -15.00",
+      "#PSALDO -1 202512 3041 {} -20.00",
+      "#PSALDO -1 202512 8999 {} 20.00",
+    ].join("\r\n");
+    const r = await ingestSie(encodeCp437(text), "x.se");
+    expect(r.ledger?.rows.map((x) => [x.month, x.account, x.amount])).toEqual([
+      ["2026-01", 3041, -15],
+      ["2025-12", 3041, -20],
+      ["2025-12", 8999, 20],
+    ]);
+    expect(r.totals.map((t) => [t.month, t.value])).toEqual([
+      ["2025-12", 20],
+      ["2026-01", 15],
+    ]);
+  });
+
+  it("lists only kostnadsställen with amounts and names accounts without #KONTO from BAS", async () => {
+    const text = [
+      "#FORMAT PC8",
+      "#SIETYP 4",
+      "#ORGNR 556959-9318",
+      "#RAR 0 20260101 20261231",
+      '#KONTO 3041 "Försäljning"',
+      '#OBJEKT 1 "100" "Bemanning"',
+      '#OBJEKT 1 "200" "Oanvänt"',
+      "#RES 0 3041 -15.00",
+      "#RES 0 8980 2.00",
+      "#PSALDO 0 202601 3041 {} -15.00",
+      '#PSALDO 0 202601 3041 {1 "100"} -15.00',
+      "#PSALDO 0 202601 8980 {} 2.00",
+    ].join("\r\n");
+    const r = await ingestSie(encodeCp437(text), "x.se");
+    expect(r.ledger?.objects).toEqual([
+      { company: "MBAB", dimNo: 1, code: "100", name: "Bemanning" },
+    ]);
+    expect(r.ledger?.accounts).toEqual([
+      { company: "MBAB", account: 3041, name: "Försäljning" },
+      { company: "MBAB", account: 8980, name: "Övriga skatter" },
+    ]);
+    expect(r.ledger?.checks.warnings).toEqual([]);
   });
 });

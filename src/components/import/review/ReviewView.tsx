@@ -34,6 +34,16 @@ export function ReviewView({
 }) {
   const publishers = useRef(new Map<string, Publisher>());
   const [readyIds, setReadyIds] = useState<string[]>([]);
+  // Bumped whenever a review learns values, so the reviews still asking about the same
+  // values take them over: two files with the same customers ask about them once.
+  const [valuesVersion, setValuesVersion] = useState(0);
+  const remember = useCallback(
+    (dimension: string, entry: DictionaryEntry) => {
+      rememberValues(dimension, entry);
+      setValuesVersion((v) => v + 1);
+    },
+    [rememberValues],
+  );
   const [publishingAll, setPublishingAll] = useState(false);
   const [allMessage, setAllMessage] = useState<string | null>(null);
 
@@ -98,7 +108,8 @@ export function ReviewView({
             item={item}
             catalog={catalog}
             getDictionaries={getDictionaries}
-            rememberValues={rememberValues}
+            rememberValues={remember}
+            valuesVersion={valuesVersion}
             onPublished={onPublished}
             register={register}
             templateConfig={templates.find((t) => t.id === item.template?.id)?.config}

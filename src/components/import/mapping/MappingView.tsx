@@ -12,7 +12,9 @@ import type { StoredTemplate } from "@/lib/db/repo/templates";
 import { fillNewColumns, migrateConfig } from "@/lib/import-ui/drift";
 import type { InspectResponse, PreviewResponse } from "@/lib/import-ui/ingest-service";
 import {
+  addCounter,
   datasetKind,
+  defaultTemplateName,
   fromTemplateConfig,
   hasBlockingProblems,
   headerRowFromInput,
@@ -31,6 +33,7 @@ import {
 import type { QueueItem } from "@/lib/import-ui/queue";
 import { aliasTablesFromDictionary, type DictionaryEntry } from "@/lib/import-ui/review";
 import { lookupDimensions } from "@/lib/import-ui/steps";
+import { suggestDataset } from "@/lib/import-ui/suggest-dataset";
 import {
   canRedo,
   canUndo,
@@ -68,7 +71,8 @@ export interface MappingViewProps {
   base: MappingBase;
   client: () => IngestClient;
   getDictionaries: (keys: readonly string[]) => Promise<Record<string, DictionaryEntry>>;
-  onSaved: (template: StoredTemplate, headerRow?: number) => void;
+  /** sheetName: the sheet that was mapped, which the card reads from now on. */
+  onSaved: (template: StoredTemplate, headerRow?: number, sheetName?: string) => void;
   onCancel: () => void;
   onMetricCreated: (metric: UploadCatalog["metrics"][number]) => void;
 }
@@ -108,7 +112,7 @@ export function MappingView(props: MappingViewProps) {
     void (async () => {
       const { base: b, catalog: c } = setup.current;
       const datasetKey = b.kind === "update" ? b.template.datasetKey : null;
-      const res = await client().call({
+      let res = await client().call({
         op: "inspect",
         fileId: item.fileId,
         sheetHint: sheet,
@@ -119,6 +123,26 @@ export function MappingView(props: MappingViewProps) {
       if (!res.ok) {
         setLoadError(res.error);
         return;
+      }
+      // A new report whose headers name its dataset starts with it picked and suggested.
+      let guessed: UploadCatalog["datasets"][number] | undefined;
+      if (b.kind === "new") {
+        const key = suggestDataset(res.signature);
+        const dataset = c.datasets.find((d) => d.key === key && d.kind !== "ledger");
+        if (dataset) {
+          const again = await client().call({
+            op: "inspect",
+            fileId: item.fileId,
+            sheetHint: sheet,
+            headerRow,
+            datasetKey: dataset.key,
+          });
+          if (cancelled) return;
+          if (again.ok) {
+            res = again;
+            guessed = dataset;
+          }
+        }
       }
       let state: MappingState;
       let m: Migration | null = null;
@@ -140,9 +164,12 @@ export function MappingView(props: MappingViewProps) {
         });
         if (b.diff) state = fillNewColumns(state, res.suggestions, b.diff.added);
       } else {
+        const multiSheet = res.sheets.filter((s) => !s.hidden).length > 1;
         state = initialMapping(res.columns, res.suggestions, {
-          datasetKey: null,
-          templateName: "",
+          datasetKey: guessed?.key ?? null,
+          templateName: guessed
+            ? defaultTemplateName(guessed.name, multiSheet ? res.sheetName : undefined)
+            : "",
           catalog: c,
         });
       }
@@ -272,7 +299,7 @@ export function MappingView(props: MappingViewProps) {
       setSaveError(res.error);
       return;
     }
-    onSaved(res.data, headerRow);
+    onSaved(res.data, headerRow, inspect.sheetName);
   };
 
   const title = base.kind === "update" ? "Uppdatera mallen" : "Mappa rapporten";
@@ -454,7 +481,9 @@ export function MappingView(props: MappingViewProps) {
         headers={preview?.headers ?? {}}
         edit={edit}
         problems={problems}
-        onNewMetric={() => setMetricRequest({ column: null })}
+        onNewMetric={(distinct) =>
+          setMetricRequest({ column: null, ...(distinct ? { distinct } : {}) })
+        }
       />
 
       <SourceSettings
@@ -540,11 +569,17 @@ export function MappingView(props: MappingViewProps) {
                   },
                 },
               }));
-            else
-              edit((s) => ({
-                ...s,
-                counters: [...s.counters, { metricKey: metric.key, kind: "count_rows" }],
-              }));
+            else {
+              const distinct = metricRequest.distinct;
+              edit((s) =>
+                addCounter(
+                  s,
+                  distinct
+                    ? { metricKey: metric.key, kind: "count_distinct", ...distinct }
+                    : { metricKey: metric.key, kind: "count_rows" },
+                ),
+              );
+            }
           }}
         />
       ) : null}

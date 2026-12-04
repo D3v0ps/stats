@@ -87,6 +87,28 @@ export function shownDecimals(cell: RawCell | undefined | null): number {
   return m ? m[1]!.length : 0;
 }
 
+/**
+ * Decimals a stored number shows through its Excel number format ("#,##0.00" -> 2,
+ * "#,##0" -> 0, "0%" -> 2 of the stored fraction); null for General, text or no format.
+ */
+export function formatDecimals(cell: RawCell | undefined | null): number | null {
+  if (!cell || cell.t !== "n" || !cell.f) return null;
+  const section = (cell.f.split(";")[0] ?? "").replace(/"[^"]*"|\[[^\]]*\]|\\./g, "");
+  if (!/[0#?]/.test(section)) return null;
+  const decimals = /\.([0#?]+)/.exec(section)?.[1]?.length ?? 0;
+  return section.includes("%") ? decimals + 2 : decimals;
+}
+
+/** Name of a data column that has no header: "Kolumn J". */
+export function placeholderHeader(index: number): string {
+  return `Kolumn ${columnLetter(index)}`;
+}
+
+/** True for a placeholderHeader name, as shown or normalized ("kolumn j"). */
+export function isPlaceholderHeader(header: string): boolean {
+  return /^kolumn [a-z]{1,3}$/i.test(header);
+}
+
 /** Excel-style column letter: 0 -> A, 26 -> AA. */
 export function columnLetter(index: number): string {
   let n = index + 1;

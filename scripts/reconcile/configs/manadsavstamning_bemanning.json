@@ -1,0 +1,32 @@
+{
+  "name": "Bemanning – månadsavstämning",
+  "kind": "table",
+  "sheet": "2024",
+  "header": ["År/månad", "Faktor"],
+  "columns": {
+    "kund": ["Kund", "Koncern (Kund)"],
+    "period": ["År/månad"],
+    "timmar": ["Timmar"],
+    "inkomst": ["Inkomst", "Intäkt"],
+    "lon": ["Lön"],
+    "kostnad": ["Kostnad"]
+  },
+  "skip": [
+    {
+      "label": "upprepad rubrik / repeated header",
+      "column": "kund",
+      "in": ["Kund", "Koncern (Kund)"]
+    },
+    { "label": "delsumma utan text / unlabeled subtotal", "column": "kund", "empty": true },
+    { "label": "#### i stället för månad / #### for a month", "column": "period", "regex": "^#+$" }
+  ],
+  "company": { "fixed": "MBAB" },
+  "period": { "column": "period" },
+  "dims": { "kund": "kund" },
+  "metrics": [
+    { "key": "timmar", "sum": "timmar", "dims": { "verksamhet": { "const": "Bemanning" } } },
+    { "key": "fakturerat_ip", "sum": "inkomst" },
+    { "key": "lonekostnad", "sum": "lon" },
+    { "key": "konsultkostnad", "sum": "kostnad" }
+  ]
+}

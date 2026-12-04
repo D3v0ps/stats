@@ -11,6 +11,8 @@ export const SIE_FIXTURES = [
   "mbab_2026_cumulative.se",
   "mbab_declared_pc8_but_1252.se",
   "mbr_broken_fy.se",
+  "mbab_2024_closed_prev_year.se",
+  "mbr_2024.se",
   "unknown_org.se",
 ] as const;
 
@@ -41,6 +43,9 @@ export interface SieTruth {
   company: "MBAB" | "MBR" | null;
   orgNr: string;
   companyName: string;
+  program: { name: string; version: string };
+  gen: { date: string; sign: string | null };
+  omfattn: string | null;
   encoding: "cp437" | "windows-1252";
   declaredFormat: string;
   psaldoMode: "movement" | "cumulative" | "none";

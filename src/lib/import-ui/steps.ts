@@ -32,6 +32,8 @@ export function stepOutputs(step: Step): string[] {
       return [step.nameColumn, step.valueColumn];
     case "constant":
       return [step.column];
+    case "classify":
+      return step.into === step.column ? [] : [step.into];
     default:
       return [];
   }
@@ -77,6 +79,15 @@ export function renameInStep(step: Step, from: string, to: string): Step {
       return { ...step, order: step.order.map(r) };
     case "constant":
       return step;
+    // In place (into is the column itself), the output follows the rename too.
+    case "classify":
+      return step.column === from
+        ? { ...step, column: to, into: step.into === from ? to : step.into }
+        : step;
+    case "split":
+      return step.column === from
+        ? { ...step, column: to, into: step.into.map((c) => (c === from ? to : c)) }
+        : step;
     default:
       return step.column === from ? { ...step, column: to } : step;
   }
@@ -167,5 +178,11 @@ export function describeStep(step: Step, opts: DescribeOptions = {}): string {
       return `Vänd tecken på ${q(c(step.column))}`;
     case "constant":
       return `Lägg till ${q(step.column)} med värdet ${q(step.value)}`;
+    case "classify": {
+      const where = step.into === step.column ? "" : ` till ${q(step.into)}`;
+      const rules = step.rules.length === 1 ? "1 regel" : `${step.rules.length} regler`;
+      const rest = step.otherwise === "empty" ? "övriga blir tomma" : "övriga behålls";
+      return `Kategorisera ${q(c(step.column))}${where} (${rules}, ${rest})`;
+    }
   }
 }

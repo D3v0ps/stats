@@ -21,6 +21,7 @@ export {
   diffSignature,
   matchTemplates,
   suggestPeriod,
+  spansSeveralMonths,
   suggestCompany,
   type TemplateCandidate,
   type TemplateMatch,

@@ -46,7 +46,7 @@ import {
   type Month,
   type PeriodGrain,
 } from "@/lib/core/month";
-import { describeDelta } from "./compare";
+import { describeDelta, incompleteComparison } from "./compare";
 import { comparisonPlan, dataRangeOf, runMetricQuery } from "./engine";
 import { MetricConfigError, PersonalDataError } from "./errors";
 import { parseFormula, referencedKeys } from "./formula";
@@ -172,11 +172,13 @@ function resolveDelta(cell: CompareCell | undefined, def: MetricDefinition): Res
     def.higherIsBetter === null || described.direction === "flat"
       ? null
       : (described.direction === "up") === def.higherIsBetter;
+  const incomplete = incompleteComparison(cell);
   return {
     direction: described.direction,
     formatted: described.formatted,
     favorable,
     againstLabel: `mot ${cell.label}`,
+    ...(incomplete ? { incomplete } : {}),
   };
 }
 

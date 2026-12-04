@@ -19,12 +19,15 @@ const EXPECTED_FILES = [
   "intelliplan_franvaro_MBAB_2026-09.csv",
   "intelliplan_konsulter_MBAB.xlsx",
   "intelliplan_kundlista.xls",
+  "intelliplan_sjuk_MBAB_202401-202403.xlsx",
   "intelliplan_timmar_MBAB_2026-08.xlsx",
   "intelliplan_timmar_MBAB_2026-09.xlsx",
   "intelliplan_timmar_MBAB_2026-09_andrad.xlsx",
   "intelliplan_timmar_MBAB_2026-09_utf16.csv",
+  "manadsavstamning_bemanning_2024.xlsx",
   "workbuster_deltagare_MBAB.xlsx",
   "workbuster_deltagare_MBR.xlsx",
+  "workbuster_fakturor_MBAB_2024.xlsx",
   "workbuster_ordrar_MBAB.xlsx",
 ];
 
@@ -43,7 +46,7 @@ interface Entry {
   file: string;
   truth: string;
   format: "xlsx" | "csv" | "xls-html";
-  datasetKey: string | null;
+  datasetKeys: string[];
   kind: "table" | "cases" | "reference";
   companies: string[];
   scenario: "utfall" | "budget";
@@ -420,13 +423,12 @@ describe("truth", () => {
       return;
     }
     expect(facts.length).toBeGreaterThan(0);
-    const dataset = CATALOG_DATASETS.find((d) => d.key === e.datasetKey);
-    expect(dataset).toBeDefined();
     const dimsByMetric = new Map<string, string>();
     const keys = new Set<string>();
     for (const f of facts) {
       const metric = CATALOG_METRICS.find((m) => m.key === f.metricKey);
-      expect(metric?.datasetKey).toBe(e.datasetKey);
+      expect(e.datasetKeys).toContain(metric?.datasetKey);
+      const dataset = CATALOG_DATASETS.find((d) => d.key === metric?.datasetKey);
       expect(e.companies).toContain(f.company);
       expect(Number.isFinite(f.value)).toBe(true);
       expect(f.value).not.toBe(0);
@@ -549,13 +551,14 @@ describe("templates in the manifest", () => {
   it.each(EXPECTED_FILES)("%s: templates are valid ImportTemplates for the dataset", (file) => {
     const e = entry(file);
     const templates: ImportTemplate[] = e.templates.map((t) => ImportTemplateSchema.parse(t));
-    expect(templates.length).toBe(e.kind === "reference" ? 0 : file === "budget_2026.xlsx" ? 2 : 1);
-    const dataset = CATALOG_DATASETS.find((d) => d.key === e.datasetKey);
-    const datasetMetrics = new Set(
-      CATALOG_METRICS.filter((m) => m.datasetKey === e.datasetKey).map((m) => m.key),
-    );
+    const twoTemplates = ["budget_2026.xlsx", "manadsavstamning_bemanning_2024.xlsx"];
+    expect(templates.length).toBe(e.kind === "reference" ? 0 : twoTemplates.includes(file) ? 2 : 1);
     for (const t of templates) {
-      expect(t.datasetKey).toBe(e.datasetKey);
+      expect(e.datasetKeys).toContain(t.datasetKey);
+      const dataset = CATALOG_DATASETS.find((d) => d.key === t.datasetKey);
+      const datasetMetrics = new Set(
+        CATALOG_METRICS.filter((m) => m.datasetKey === t.datasetKey).map((m) => m.key),
+      );
       const cfg = t.config;
       if (cfg.kind === "sie") throw new Error("unexpected sie template");
       expect(cfg.kind).toBe(e.kind);

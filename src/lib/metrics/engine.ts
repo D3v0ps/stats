@@ -565,7 +565,10 @@ function othersGroup(
       cell.value,
       kept.map((g) => g.compare[kind]?.value ?? null),
     );
-    compare[kind] = makeCompareCell(value, base, unit, cell.label);
+    compare[kind] = {
+      ...makeCompareCell(value, base, unit, cell.label),
+      ...(cell.coverage ? { coverage: cell.coverage } : {}),
+    };
   }
   return { id: null, label: OTHERS_LABEL, value, coverage: total.coverage, compare };
 }
@@ -609,9 +612,9 @@ export async function runMetricQuery(
     source.lastUpdated(lineageKeys, sourceScope({ ...scope, groupBy: null }, range, [])),
     Promise.all(
       metricDefs.map(async (def): Promise<MetricResult> => {
-        const coverageOf = (e: WindowEval): Coverage => ({
+        const coverageOf = (e: WindowEval, months = range.months): Coverage => ({
           withData: e.covered.size,
-          expected: range.months.length,
+          expected: months.length,
         });
         const base = {
           metricKey: def.key,
@@ -663,12 +666,10 @@ export async function runMetricQuery(
         const coverage = coverageOf(current);
         const total: ValueCell = { value: current.total, coverage, compare: {} };
         for (const { plan, result } of compared) {
-          total.compare[plan.kind] = makeCompareCell(
-            current.total,
-            result.total,
-            def.unit,
-            plan.label,
-          );
+          total.compare[plan.kind] = {
+            ...makeCompareCell(current.total, result.total, def.unit, plan.label),
+            coverage: coverageOf(result, plan.range.months),
+          };
         }
 
         let groups: GroupCell[] = [];
@@ -689,12 +690,15 @@ export async function runMetricQuery(
             const compare: Partial<Record<ComparisonKind, CompareCell>> = {};
             for (const { plan, result } of compared) {
               const other = result.groups.get(key);
-              compare[plan.kind] = makeCompareCell(
-                g.value,
-                other ? other.value : result.absentFor(key),
-                def.unit,
-                plan.label,
-              );
+              compare[plan.kind] = {
+                ...makeCompareCell(
+                  g.value,
+                  other ? other.value : result.absentFor(key),
+                  def.unit,
+                  plan.label,
+                ),
+                coverage: coverageOf(result, plan.range.months),
+              };
             }
             return { id: g.id, label: labelOf(g.id), value: g.value, coverage, compare };
           });

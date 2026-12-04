@@ -11,6 +11,7 @@ import { containsPersonnummer, isPersonalDimension } from "./pii";
 
 export const RESULT_ACCOUNT_MIN = 3000;
 export const RESULT_ACCOUNT_MAX = 8999;
+export const CLOSING_ACCOUNT_MIN = 8990;
 
 /** Fiscal years that become ledger rows: the file's own year and the one before it. */
 export const LEDGER_YEARS = [
@@ -43,6 +44,8 @@ export interface LedgerDiagnostics {
   multiObjectRowsIgnored: number;
   /** #PSALDO rows with one object in a dimension outside objectDims; ignored. */
   otherDimRowsIgnored: number;
+  /** The dimensions of those rows, sorted. */
+  otherDims: number[];
   /** #PSALDO rows whose period lies outside their year's #RAR; ignored. */
   psaldoOutsideYear: number;
   /** The object dimensions actually used (objectDims minus personal dimensions). */
@@ -73,6 +76,15 @@ export interface LedgerResult {
 
 export function isResultAccount(account: number): boolean {
   return account >= RESULT_ACCOUNT_MIN && account <= RESULT_ACCOUNT_MAX;
+}
+
+/**
+ * BAS 8990 Resultat and 8999 Årets resultat close the year: they carry the negative of the
+ * year's result, so the result (3000–8989) leaves them out. Ledger rows keep them, so the
+ * monthly amounts still reconcile with #RES.
+ */
+export function isClosingAccount(account: number): boolean {
+  return account >= CLOSING_ACCOUNT_MIN && account <= RESULT_ACCOUNT_MAX;
 }
 
 export function toOre(amount: number): number {
@@ -140,6 +152,10 @@ function classify(
   }
   if (!objects.dims.has(first[0])) {
     diag.otherDimRowsIgnored++;
+    if (!diag.otherDims.includes(first[0])) {
+      diag.otherDims.push(first[0]);
+      diag.otherDims.sort((a, b) => a - b);
+    }
     return null;
   }
   if (!objects.keep(first[0], first[1])) return null;
@@ -349,6 +365,7 @@ export function toLedger(
     years: [],
     multiObjectRowsIgnored: 0,
     otherDimRowsIgnored: 0,
+    otherDims: [],
     psaldoOutsideYear: 0,
     objectDims: [],
     personalDimsIgnored: [],

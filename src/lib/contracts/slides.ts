@@ -77,6 +77,11 @@ export interface ResolvedDelta {
   favorable: boolean | null;
   /** "mot aug 2026" */
   againstLabel: string;
+  /**
+   * Set when the comparison window has data for fewer months than it spans: no up or down is
+   * shown, only "jämförelse ofullständig (10 av 12 mån)". Absent in older snapshots.
+   */
+  incomplete?: { withData: number; expected: number };
 }
 
 export type SeriesRole = "primary" | "secondary" | "previous" | "highlight";

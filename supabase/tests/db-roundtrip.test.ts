@@ -63,6 +63,8 @@ const TABLE_FILES = [
   "budget_2026.xlsx",
 ];
 const SIE_FILE = "mbab_2026_psaldo.se";
+/** Read with the built-in templates: one upload per template, each its own dataset. */
+const PACK_FILE = "manadsavstamning_bemanning_2024.xlsx";
 
 const METRICS = [
   "timmar",
@@ -164,20 +166,27 @@ describe("database round trip: SQL RPCs = in-memory reference", () => {
     const ledger: MemoryLedgerRow[] = [];
     const slices: MemorySlice[] = [];
     const scenarios: Record<string, "utfall" | "budget"> = {};
+    const totals: Record<string, string[]> = {};
     const published: string[] = [];
 
-    for (const file of TABLE_FILES) {
-      const merged = mergeResults(await ingestFixture(manifestEntry(file)));
-      const rows = await resolveFacts(client, merged.facts);
-      const result = { ...merged, contentHash: await factsContentHash(merged.facts) };
+    const publishTable = async (ingested: IngestResult) => {
+      const rows = await resolveFacts(client, ingested.facts);
+      const result = { ...ingested, contentHash: await factsContentHash(ingested.facts) };
       const id = await createUpload(client, uploadCreate(result));
       await stageFacts(client, id, rows);
       await publishUpload(client, id);
       published.push(id);
       scenarios[id] = result.scenario;
+      totals[id] = [...new Set(result.totals.map((t) => t.metricKey))];
       for (const r of rows) facts.push({ ...r, uploadId: id });
       for (const s of result.slices)
         slices.push({ ...s, uploadId: id, datasetKey: result.datasetKey });
+    };
+    for (const file of TABLE_FILES) {
+      await publishTable(mergeResults(await ingestFixture(manifestEntry(file))));
+    }
+    for (const result of await ingestFixture(manifestEntry(PACK_FILE))) {
+      await publishTable(result);
     }
 
     const bytes = new Uint8Array(readFileSync(join(SIE_FIXTURES, SIE_FILE)));
@@ -231,6 +240,7 @@ describe("database round trip: SQL RPCs = in-memory reference", () => {
       current: published,
       scenarios,
       slices,
+      totals,
       labels,
       codes,
       fiscalStartMonth: 1,
@@ -334,6 +344,23 @@ describe("database round trip: SQL RPCs = in-memory reference", () => {
       });
       expect(differences(fromSql, fromMemory), JSON.stringify(f)).toEqual([]);
     }
+  });
+
+  it("agrees that the Månadsavstämning feeds no consultant counts", async () => {
+    const { fromSql, fromMemory } = await run({
+      metricKeys: ["timmar", "konsulter", "pass", "timmar_per_konsult", "fakturerat_ip", "faktor"],
+      period: { grain: "quarter", anchor: "2024-03" },
+      compare: ["prev_period"],
+    });
+    expect(statuses(fromSql)).toEqual({
+      timmar: "ok",
+      konsulter: "no_data",
+      pass: "no_data",
+      timmar_per_konsult: "no_data",
+      fakturerat_ip: "ok",
+      faktor: "ok",
+    });
+    expect(differences(fromSql, fromMemory)).toEqual([]);
   });
 
   it("agrees on a budget-scenario query and on the previous year", async () => {

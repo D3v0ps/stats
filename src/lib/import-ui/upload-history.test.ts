@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { monthRange } from "@/lib/core/month";
 import {
   RetractInputSchema,
   canRetract,
@@ -63,7 +64,7 @@ describe("historyRows", () => {
           templateId: null,
           templateVersion: null,
           fileName: "mbab.se",
-          months: ["2026-01", "2026-09"],
+          months: monthRange("2026-01", "2026-09"),
           currentMonths: [],
           publishedAt: "2026-10-05T08:00:00Z",
         }),

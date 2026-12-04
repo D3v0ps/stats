@@ -8,6 +8,9 @@ import {
   FactRowSchema,
   ImportTemplateSchema,
   LedgerRowSchema,
+  MetricKeySchema,
+  MonthSchema,
+  ScenarioSchema,
   UploadCreateSchema,
 } from "@/lib/contracts";
 import { NewMetricSchema } from "./metric-key";
@@ -78,6 +81,16 @@ export const StageLedgerInputSchema = z.object({
 });
 
 export const UploadIdInputSchema = z.object({ uploadId: Uuid });
+
+export const PublishedTotalsInputSchema = z
+  .object({
+    metricKeys: z.array(MetricKeySchema).min(1).max(100),
+    companies: z.array(CompanyCodeSchema).min(1).max(2),
+    scenario: ScenarioSchema,
+    from: MonthSchema,
+    to: MonthSchema,
+  })
+  .refine((d) => d.from <= d.to);
 
 /** Server Action result: data, or a Swedish message for the page. */
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };

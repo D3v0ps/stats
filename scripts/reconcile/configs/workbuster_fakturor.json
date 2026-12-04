@@ -1,0 +1,42 @@
+{
+  "name": "Workbuster – fakturor",
+  "kind": "table",
+  "sheet": "Fakturor",
+  "header": ["Genomförandereferens", "Period"],
+  "columns": {
+    "ref": ["Genomförandereferens"],
+    "period": ["Period"],
+    "exkl": ["Fakturerat belopp (exkl. moms)"],
+    "projekt": ["Projekt"],
+    "ul": ["Underleverantör"]
+  },
+  "classify": [
+    {
+      "column": "projekt",
+      "into": "verksamhet",
+      "rules": [
+        { "contains": "rom2", "label": "ROM2" },
+        { "starts_with": "kvl", "label": "KVL" },
+        { "starts_with": "miljonbemanning", "label": "KROM" }
+      ],
+      "otherwise": "keep"
+    },
+    {
+      "column": "projekt",
+      "into": "niva",
+      "rules": [
+        { "contains": "nivå a", "label": "A" },
+        { "contains": "nivå b", "label": "B" },
+        { "contains": "nivå c", "label": "C" }
+      ],
+      "otherwise": "empty"
+    }
+  ],
+  "company": { "filename_regex": "_(MBAB|MBR)[_.]" },
+  "period": { "column": "period", "regex": "^(\\d{4}-\\d{2}-\\d{2})" },
+  "dims": { "verksamhet": "verksamhet", "niva": "niva", "underleverantor": "ul" },
+  "metrics": [
+    { "key": "af_intakt", "sum": "exkl" },
+    { "key": "fakturerade_deltagare", "count_distinct": "ref", "positive_of": "exkl" }
+  ]
+}

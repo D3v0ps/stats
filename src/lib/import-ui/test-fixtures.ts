@@ -18,13 +18,14 @@ const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 export interface ManifestEntry {
   file: string;
   truth: string;
-  datasetKey: string | null;
+  datasetKeys: string[];
   kind: "table" | "cases" | "reference";
   choices: UploadChoices;
   aliases: Record<string, Record<string, string>>;
   templates: unknown[];
   sameTruthAs?: string;
   drift?: { fromTemplateOf: string; compatible: boolean };
+  strayMonths?: string[];
 }
 
 export const MANIFEST = JSON.parse(readFileSync(`${ROOT}fixtures/truth/manifest.json`, "utf8")) as {

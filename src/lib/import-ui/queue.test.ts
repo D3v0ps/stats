@@ -11,6 +11,7 @@ import {
   queueReducer,
   requiredChoices,
   runToken,
+  sheetLabel,
   statusLabel,
   statusTone,
   templateRef,
@@ -119,6 +120,11 @@ describe("requiredChoices and suggestions", () => {
       }),
     ).toEqual({});
     expect(autoChoices({ month: false, company: false, asOfDate: false }, SUG)).toEqual({});
+    // A file that covers several months gets no month, however sure the file name is.
+    expect(autoChoices(all, { ...SUG, severalMonths: true })).toEqual({
+      company: "MBAB",
+      asOfDate: "2026-09-30",
+    });
   });
 
   it("names what is missing in plain words", () => {
@@ -285,6 +291,49 @@ describe("queueReducer", () => {
     expect(statusLabel(s[1]!)).toBe("Ny rapporttyp – mappa");
   });
 
+  it("shows why a sheet that resembles a template is a new report type", () => {
+    const s = queueReducer(reading(), {
+      type: "recognized",
+      id: "a",
+      jobs: [
+        { kind: "new", sheetName: "Blad1", signature: ["x"], suggestions: SUG, note: "Liknar…" },
+      ],
+    });
+    expect(s[0]).toMatchObject({ status: "new", message: "Liknar…" });
+  });
+
+  it("names the template on cards that read the same sheet", () => {
+    const invoicing: TemplateRef = {
+      ...TPL,
+      id: "t2",
+      name: "Fakturering",
+      datasetKey: "ip_fakturering",
+    };
+    const none = { month: false, company: false, asOfDate: false };
+    const s = queueReducer(reading(), {
+      type: "recognized",
+      id: "a",
+      jobs: [
+        { ...known(none), sheetName: "2026 " },
+        {
+          kind: "known",
+          sheetName: "2026 ",
+          signature: ["kund", "timmar"],
+          template: invoicing,
+          requires: none,
+          suggestions: SUG,
+        },
+        { kind: "new", sheetName: "Nyförsäljning", signature: ["kund"], suggestions: SUG },
+      ],
+    });
+    expect(s.map((i) => [i.id, i.sourceSheet, i.template?.id, sheetLabel(i)])).toEqual([
+      ["a", "2026 ", "t1", "2026  – Intelliplan – timmar"],
+      ["a:1", "2026 ", "t2", "2026  – Fakturering"],
+      ["a:2", "Nyförsäljning", undefined, "Nyförsäljning"],
+    ]);
+    expect(sheetLabel(reading()[0]!)).toBeNull();
+  });
+
   it("runs a new file once its template is saved", () => {
     let s = queueReducer(reading(), {
       type: "recognized",
@@ -307,6 +356,35 @@ describe("queueReducer", () => {
       requires: { month: true, company: false, asOfDate: false },
     });
     expect(s[0]).not.toHaveProperty("headerRow");
+  });
+
+  it("reads the sheet the mapping view mapped and names it on the card", () => {
+    let s = queueReducer(reading(), {
+      type: "recognized",
+      id: "a",
+      jobs: [{ kind: "new", sheetName: "2026 ", signature: ["x"], suggestions: SUG }],
+    });
+    const requires = { month: true, company: false, asOfDate: false };
+    s = queueReducer(s, {
+      type: "template_saved",
+      id: "a",
+      template: TPL,
+      requires,
+      sheetName: "2026 ",
+    });
+    expect(s[0]).toMatchObject({ sourceSheet: "2026 ", status: "running" });
+    expect(s[0]).not.toHaveProperty("sheetName");
+    s = queueReducer(s, {
+      type: "template_saved",
+      id: "a",
+      template: TPL,
+      requires,
+      sheetName: "2025",
+    });
+    expect(s[0]).toMatchObject({ sourceSheet: "2025", sheetName: "2025" });
+    const token = (sourceSheet: string) =>
+      runToken({ template: TPL, choices: { month: "2026-09" }, sourceSheet });
+    expect(token("2025")).not.toBe(token("2026 "));
   });
 
   it("reads SIE files straight to review, or refuses an unknown company", () => {

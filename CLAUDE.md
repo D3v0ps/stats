@@ -18,7 +18,7 @@ This is Next.js 16.4 with breaking changes vs older versions. Read the relevant 
 ## Commands
 
 - `pnpm verify` = typecheck + lint + unit tests + SQL tests + build. Must pass before every commit.
-- `pnpm test` (unit, Vitest), `pnpm test:sql` (PGlite, `supabase/tests`), `pnpm e2e` (Playwright 1.56.1).
+- `pnpm test` (unit, Vitest), `pnpm test:sql` (PGlite, `supabase/tests`), `pnpm e2e` (Playwright 1.63.0, matching the preinstalled Chromium; local Supabase only).
 
 ## Language and style
 

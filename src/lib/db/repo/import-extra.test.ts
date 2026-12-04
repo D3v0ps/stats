@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { createFakeClient } from "./fake-client";
-import { createMetric, findDuplicate, findPublishedFiles } from "./import-extra";
+import {
+  createMetric,
+  findDuplicate,
+  findPublishedFiles,
+  publishedMonthTotals,
+} from "./import-extra";
 import { catalogTables } from "./test-fixtures";
 
 const SHA_A = "a".repeat(64);
@@ -203,5 +208,40 @@ describe("createMetric", () => {
         headlineSubject: "X",
       }),
     ).rejects.toThrow("Okänd datakälla");
+  });
+});
+
+describe("publishedMonthTotals", () => {
+  it("reads current totals per metric and month over the upload's companies", async () => {
+    const { client, calls } = createFakeClient({
+      tables: catalogTables(),
+      rpc: {
+        metric_monthly: () => [
+          { metric_key: "af_intakt", month: "2026-01-01", grp: {}, value: "1250.5" },
+          { metric_key: "af_intakt", month: "2026-02-01", grp: {}, value: 900 },
+        ],
+      },
+    });
+    const totals = await publishedMonthTotals(client, {
+      metricKeys: ["af_intakt"],
+      companies: ["MBAB"],
+      scenario: "utfall",
+      from: "2026-01",
+      to: "2026-02",
+    });
+    expect(totals).toEqual([
+      { metricKey: "af_intakt", month: "2026-01", value: 1250.5 },
+      { metricKey: "af_intakt", month: "2026-02", value: 900 },
+    ]);
+    const rpc = calls.find((c) => c.kind === "rpc" && c.target === "metric_monthly");
+    expect(rpc?.payload).toEqual({
+      p_metric_keys: ["af_intakt"],
+      p_company_codes: ["MBAB"],
+      p_scenario: "utfall",
+      p_from: "2026-01-01",
+      p_to: "2026-02-01",
+      p_group_by: [],
+      p_filters: [],
+    });
   });
 });

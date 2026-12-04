@@ -6,6 +6,7 @@ import {
   DictionaryInputSchema,
   EnsureValuesInputSchema,
   FindPublishedInputSchema,
+  PublishedTotalsInputSchema,
   SaveTemplateInputSchema,
   StageFactsInputSchema,
   StageLedgerInputSchema,
@@ -139,5 +140,25 @@ describe("actionErrorMessage", () => {
       actionErrorMessage(new EnvError("MB Stats är inte konfigurerad: X saknas.", ["X"], [])),
     ).toContain("inte konfigurerad");
     expect(actionErrorMessage(new Error("Okänd datakälla: x"))).toBe("Okänd datakälla: x");
+  });
+
+  it("accepts a published-totals request only with metrics, companies and an ordered range", () => {
+    const input = {
+      metricKeys: ["af_intakt"],
+      companies: ["MBAB"],
+      scenario: "utfall",
+      from: "2026-01",
+      to: "2026-10",
+    };
+    expect(PublishedTotalsInputSchema.safeParse(input).success).toBe(true);
+    for (const bad of [
+      { ...input, metricKeys: [] },
+      { ...input, companies: ["XYZ"] },
+      { ...input, scenario: "prognos" },
+      { ...input, from: "2026-11" },
+      { ...input, to: "2026-13" },
+    ]) {
+      expect(PublishedTotalsInputSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
   });
 });

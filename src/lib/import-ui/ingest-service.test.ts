@@ -161,6 +161,84 @@ describe("IngestService", () => {
     expect(plain).toMatchObject({ signaturesAt: {} });
   });
 
+  it("reads an earlier year sheet when named and runs the sheet the card reads", async () => {
+    const service = new IngestService();
+    const block = (hours: number) => [
+      ["Titel"],
+      ["Kund", "Timmar"],
+      ["Acme AB", hours],
+      ["Beta AB", 1],
+    ];
+    const bytes = xlsxBytes([
+      { name: "2025", rows: block(5) },
+      { name: "2026 ", rows: block(7) },
+    ]);
+    expectOk(await service.handle({ op: "read", fileId: "y", fileName: "avst.xlsx", bytes }));
+    const rec = expectOk(
+      await service.handle({
+        op: "recognize",
+        fileId: "y",
+        hints: ["2025"],
+        today: "2026-10-12",
+        headerRows: [{ sheetHint: "2025", row: 1 }],
+      }),
+    );
+    if (rec.op !== "recognize") throw new Error("recognize expected");
+    expect(rec.defaultSheet).toBe("2026 ");
+    expect(rec.sheetForHint).toEqual({ "2025": "2025" });
+    // The template's own sheet and the newest year sheet it follows are both read at its row.
+    expect(Object.keys(rec.signaturesAt).sort()).toEqual(["2025", "2026 "]);
+
+    const insp = expectOk(await service.handle({ op: "inspect", fileId: "y", sheetHint: "2025" }));
+    expect(insp).toMatchObject({ sheetName: "2025" });
+
+    const template: ImportTemplate = {
+      datasetKey: "ip_timmar",
+      name: "Avstämning",
+      headerSignature: ["kund", "timmar"],
+      sheetHint: "2025",
+      version: 1,
+      config: {
+        kind: "table",
+        steps: [],
+        columns: [
+          {
+            column: "kund",
+            type: "text",
+            usage: "dimension",
+            dimensionKey: "kund",
+            personal: false,
+            keep: true,
+          },
+          {
+            column: "timmar",
+            type: "hours",
+            usage: "measure",
+            metricKey: "timmar",
+            personal: false,
+            keep: true,
+          },
+        ],
+        counters: [],
+        period: { kind: "per_upload" },
+        company: { kind: "fixed", company: "MBAB" },
+        scenario: "utfall",
+      },
+    };
+    const res = expectOk(
+      await service.handle({
+        op: "apply",
+        fileId: "y",
+        template,
+        choices: { month: "2026-01" },
+        aliases: {},
+        sheetName: "2026 ",
+      }),
+    );
+    if (res.op !== "apply") throw new Error("apply expected");
+    expect(res.result.totals.map((t) => t.value)).toEqual([8]);
+  });
+
   it("applies budgets with every amount positive using the account groups it is given", async () => {
     const service = new IngestService();
     const bytes = utf8("Kontogrupp;Belopp\nIntäkter;1000\nPersonal;400\n");

@@ -3,6 +3,7 @@ import type { FactDraft } from "@/lib/contracts";
 import { CATALOG_METRICS } from "@/lib/contracts/catalog";
 import {
   aliasTablesFromDictionary,
+  askedCount,
   buildReviewRows,
   canAddValues,
   emptyDimensionRows,
@@ -10,12 +11,14 @@ import {
   factDimensions,
   flaggedCount,
   groupSkipped,
+  mergeDictionaryEntry,
   publishSummaryText,
   resolveFacts,
   resultMetricKeys,
   scopeKostnadsstalle,
   splitIssues,
   templateMetricKeys,
+  unknownValuesHint,
   withResolvedValues,
   type DictionaryEntry,
 } from "./review";
@@ -98,6 +101,29 @@ describe("dimension resolution", () => {
       policy: "ask",
       byNorm: { märsta: 3 },
     });
+  });
+
+  it("joins two views of an entry without dropping either's values", () => {
+    const one = withResolvedValues(DICT, "kund", { "Nya Kunden": 7 }).kund!;
+    const other = withResolvedValues(DICT, "kund", { "Andra Kunden": 8, Acme: 1 }).kund!;
+    const merged = mergeDictionaryEntry(one, other);
+    expect(merged.byNorm).toMatchObject({ "nya kunden": 7, "andra kunden": 8, acme: 1 });
+    expect(merged.labels).toMatchObject({ 1: "Acme AB", 7: "Nya Kunden", 8: "Andra Kunden" });
+    expect(merged.policy).toBe("ask");
+    expect(mergeDictionaryEntry(undefined, one)).toBe(one);
+  });
+
+  it("counts the values the user is asked about, not the auto-created ones", () => {
+    const res = resolveFacts(
+      [fact({ kund: "Ny AB", konsult: "2002" }), fact({ kund: "Annan AB", konsult: "1001" })],
+      DICT,
+    );
+    expect(res.unknown.map((g) => [g.dimension, g.ask.length, g.create.length])).toEqual([
+      ["konsult", 0, 1],
+      ["kund", 2, 0],
+    ]);
+    expect(askedCount(res)).toBe(2);
+    expect(askedCount(resolveFacts([fact({ kund: "Acme AB" })], DICT))).toBe(0);
   });
 
   it("offers active values for 'Samma som…'", () => {
@@ -187,6 +213,14 @@ describe("canAddValues", () => {
   });
 });
 
+describe("unknownValuesHint", () => {
+  it("steers the sick report's workplaces to existing customers, and nothing else", () => {
+    expect(unknownValuesHint("ip_franvaro", "kund")).toMatch(/^Arbetsställena i sjukrapporten/);
+    expect(unknownValuesHint("ip_timmar", "kund")).toBeNull();
+    expect(unknownValuesHint("ip_franvaro", "franvarotyp")).toBeNull();
+  });
+});
+
 describe("buildReviewRows", () => {
   const metrics = CATALOG_METRICS.map((m) => ({
     key: m.key,
@@ -265,6 +299,37 @@ describe("buildReviewRows", () => {
   it("does not call low-priority slices replacing", () => {
     const [r] = buildReviewRows([row("intakter", { current: 5, replacesCurrent: false })], metrics);
     expect(r?.replacing).toBe(false);
+  });
+
+  it("flags a ledger change only from 100 000 kr and never against the opposite sign", () => {
+    const input = [
+      row("resultat", { month: "2026-01", staged: 30_000, previous: 10_000, deviationPct: 200 }),
+      row("resultat", { month: "2026-02", staged: 250_000, previous: 100_000, deviationPct: 150 }),
+      row("resultat", {
+        month: "2026-03",
+        staged: -400_000,
+        previous: 250_000,
+        deviationPct: -260,
+      }),
+      row("intakter", {
+        month: "2026-02",
+        staged: 4e6,
+        previous: 5e6,
+        deviationPct: -20,
+        flagged: false,
+      }),
+    ];
+    const flagged = (rows: ReturnType<typeof buildReviewRows>) =>
+      rows.filter((r) => r.flagged).map((r) => `${r.metricKey} ${r.month}`);
+    expect(flagged(buildReviewRows(input, metrics, { ledger: true }))).toEqual([
+      "resultat 2026-02",
+    ]);
+    // Other datasets keep the database's percentage rule.
+    expect(flagged(buildReviewRows(input, metrics))).toEqual([
+      "resultat 2026-01",
+      "resultat 2026-02",
+      "resultat 2026-03",
+    ]);
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   excelSerialToIso,
   extractMonthCandidates,
+  extractMonthRange,
   isValidYmd,
   parseDateSv,
   resultMonth,
@@ -48,6 +49,10 @@ describe("parseDateSv – months", () => {
     ["2026 09", "2026-09"],
     ["2026/09", "2026-09"],
     ["2026_09", "2026-09"],
+    ["2026 - 4", "2026-04"],
+    ["2026 -04", "2026-04"],
+    ["2026/ 4", "2026-04"],
+    ["2026  -  12", "2026-12"],
     ["09-2026", "2026-09"],
     ["9/2026", "2026-09"],
     ["sep 2026", "2026-09"],
@@ -77,6 +82,11 @@ describe("parseDateSv – rejections", () => {
     "29/2 2026",
     "9/30/2026",
     "2026-13",
+    "2026 - 13",
+    "2026 - 0",
+    "2026 - 2027",
+    "2026-01 - 2026-03",
+    "2026-01-01 - 2026-01-31",
     "202613",
     "32 sep 2026",
     "september",
@@ -220,6 +230,21 @@ describe("extractMonthCandidates", () => {
 
   it("does not read org numbers as months", () => {
     expect(extractMonthCandidates("Org.nr 556959-9318")).toEqual([]);
+  });
+
+  it("reads month ranges in file names and report lines", () => {
+    const range = (from: string, to: string) => ({ from, to });
+    expect(extractMonthRange("Sjuk 202601-202610.xlsx")).toEqual(range("2026-01", "2026-10"));
+    expect(extractMonthRange("Workbuster jan-okt 2026.xlsx")).toEqual(range("2026-01", "2026-10"));
+    expect(extractMonthRange("Januari – oktober 2026")).toEqual(range("2026-01", "2026-10"));
+    expect(extractMonthRange("export 20260101-20261031")).toEqual(range("2026-01", "2026-10"));
+    expect(extractMonthRange("Period: 2026-09-01 - 2026-09-30")).toEqual(
+      range("2026-09", "2026-09"),
+    );
+    expect(extractMonthRange("2025-11 – 2026-02")).toEqual(range("2025-11", "2026-02"));
+    for (const text of ["timmar_2026-09.xlsx", "Org.nr 556959-9318", "202610-202601", "jan 2026"]) {
+      expect(extractMonthRange(text), text).toBeNull();
+    }
   });
 
   it("confidence is within 0..1", () => {

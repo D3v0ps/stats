@@ -9,6 +9,7 @@ import {
   sheetNamesCompany,
   templateHeaderRows,
   templateHints,
+  resemblesNote,
   toRecognitionTemplate,
   type RecognitionTemplate,
 } from "./recognition";
@@ -49,6 +50,139 @@ describe("planJobs", () => {
       templates: [t("a", SIG), t("b", ["x", "y"])],
     });
     expect(jobs).toEqual([{ kind: "known", sheetName: "Blad1", template: t("a", SIG), score: 1 }]);
+  });
+
+  describe("a sheet that lost every column the template reads numbers from", () => {
+    // A sick-leave template and an hours export with the same labels (synthetic headers).
+    const sick = t("sick", ["konsult_id", "kund", "frånvaroorsak", "datum", "frånvarotimmar"], {
+      datasetKey: "ip_franvaro",
+      measureColumns: ["frånvarotimmar"],
+    });
+    const plan = (signature: string[]) =>
+      planJobs({
+        defaultSheet: "ReportData",
+        sheetForHint: {},
+        signatures: { ReportData: signature },
+        templates: [sick],
+      });
+
+    it("is a new report type that names the template it resembles, not a changed file", () => {
+      const hours = ["konsult_id", "kund", "frånvaroorsak", "datum", "timmar"];
+      expect(plan(hours)).toEqual([{ kind: "new", sheetName: "ReportData", resembles: sick }]);
+      expect(resemblesNote(sick)).toBe(
+        "Liknar mallen ”Mall sick” men saknar dess siffror. Mappa filen som en ny rapporttyp.",
+      );
+    });
+
+    it("is still changed when a measure column is renamed or another one is left", () => {
+      const renamed = ["konsult_id", "kund", "frånvaroorsak", "datum", "frånvarotimmar totalt"];
+      expect(plan(renamed)[0]?.kind).toBe("drift");
+      const fewer = ["konsult_id", "kund", "datum", "frånvarotimmar"];
+      expect(plan(fewer)[0]?.kind).toBe("drift");
+    });
+
+    it("finds the measure columns through the template's steps", () => {
+      const r = toRecognitionTemplate({
+        id: "x",
+        name: "n",
+        datasetKey: "ip_timmar",
+        version: 1,
+        headerSignature: ["kund", "tid", "övertid", "status"],
+        config: {
+          kind: "table",
+          steps: [
+            { op: "rename", column: "tid", to: "timmar" },
+            { op: "clean", column: "timmar", as: "hours" },
+          ],
+          columns: [
+            { column: "kund", usage: "dimension" },
+            { column: "timmar", usage: "measure" },
+            { column: "övertid", usage: "ignore" },
+          ],
+        },
+      });
+      expect(r.measureColumns).toEqual(["tid"]);
+    });
+  });
+
+  describe("templates for several datasets on one sheet", () => {
+    // The monthly reconciliation: hours and invoicing are read from the same columns.
+    const sig = ["kund", "år/månad", "timmar", "inkomst", "lön"];
+    const hours = t("hours", sig, { datasetKey: "ip_timmar" });
+    const invoicing = t("invoicing", sig, { datasetKey: "ip_fakturering" });
+    const plan = (templates: RecognitionTemplate[], signature = sig) =>
+      planJobs({
+        defaultSheet: "2026 ",
+        sheetForHint: {},
+        signatures: { "2026 ": signature },
+        templates,
+      });
+
+    it("gives each dataset's template a job of its own", () => {
+      expect(plan([hours, invoicing])).toEqual([
+        { kind: "known", sheetName: "2026 ", template: hours, score: 1 },
+        { kind: "known", sheetName: "2026 ", template: invoicing, score: 1 },
+      ]);
+    });
+
+    it("still picks one template per dataset (one per company)", () => {
+      const mbr = t("hours-mbr", sig, { datasetKey: "ip_timmar", company: "MBR" });
+      const mbab = { ...hours, company: "MBAB" as const, updatedAt: "2026-06-01" };
+      const jobs = plan([mbr, mbab, invoicing]);
+      expect(jobs.map((j) => j.kind === "known" && j.template.id)).toEqual(["hours", "invoicing"]);
+    });
+
+    it("shows both templates as changed when the shared layout changed", () => {
+      const changed = ["kund", "år/månad", "timmar", "intäkt", "lön"];
+      expect(
+        plan([hours, invoicing], changed).map((j) => [
+          j.kind,
+          j.kind === "new" ? null : j.template.id,
+        ]),
+      ).toEqual([
+        ["drift", "hours"],
+        ["drift", "invoicing"],
+      ]);
+    });
+
+    it("lets a template mapped by hand on the year sheet win over a newer built-in", () => {
+      // A template mapped by hand from this workbook keeps the year sheet as its hint; the
+      // built-ins have none. A sheet's own template ranks first whatever its age, so an old
+      // one must be deleted before the built-in runs (runbook in docs/architecture.md).
+      const builtin = t("00000000-0000-4000-8000-000000000103", sig, {
+        datasetKey: "ip_fakturering",
+        updatedAt: "2026-12-01",
+      });
+      const byHand = t("by-hand", sig, {
+        datasetKey: "ip_fakturering",
+        sheetHint: "2026 ",
+        updatedAt: "2026-11-01",
+      });
+      const chosen = (templates: RecognitionTemplate[]) =>
+        plan(templates).map((j) => [j.kind, j.kind === "new" ? null : j.template.id]);
+      expect(chosen([hours, builtin, byHand])).toEqual([
+        ["known", "by-hand"],
+        ["known", "hours"],
+      ]);
+      expect(chosen([hours, builtin])).toEqual([
+        ["known", builtin.id],
+        ["known", "hours"],
+      ]);
+    });
+
+    it("does not add a changed card for another dataset next to a known one", () => {
+      const sick = t("sick", ["kund", "år/månad", "frånvarotimmar", "lön"], {
+        datasetKey: "ip_franvaro",
+      });
+      expect(
+        plan([hours, sick]).map((j) => [j.kind, j.kind === "new" ? null : j.template.id]),
+      ).toEqual([["known", "hours"]]);
+      // Without a known one, only the closest resembling template is offered as changed.
+      const changed = ["kund", "år/månad", "timmar", "intäkt", "lön"];
+      expect(
+        plan([hours, sick], changed).map((j) => [j.kind, j.kind === "new" ? null : j.template.id]),
+      ).toEqual([["drift", "hours"]]);
+    });
   });
 
   it("prefers the newest of equally good templates", () => {
@@ -341,6 +475,44 @@ describe("planJobs", () => {
     expect(jobs).toMatchObject([{ kind: "known", template: { id: "timmar" } }]);
   });
 
+  it("follows a template saved on a year sheet to the newest year sheet", () => {
+    // pickSheet gives "2027" by default and "2026 " for its own name.
+    const sig = ["kund", "år/månad", "timmar"];
+    const jobs = planJobs({
+      defaultSheet: "2027",
+      sheetForHint: { "2026 ": "2026 " },
+      signatures: { "2027": ["kund", "år/månad", "timmar", "kolumn j"], "2026 ": sig },
+      sheetOrder: ["2026 ", "2027"],
+      templates: [t("year", sig, { sheetHint: "2026 " })],
+    });
+    // The earlier year's sheet has the same layout but is last year's data, not a sibling.
+    expect(jobs.map((j) => [j.kind, j.sheetName])).toEqual([["known", "2027"]]);
+  });
+
+  it("plans a template saved on a year sheet on the year sheet, also with its hand-picked row", () => {
+    const sig = ["kund", "år/månad", "timmar"];
+    const year = t("year", sig, { sheetHint: "2026 ", headerRow: 0 });
+    const jobs = planJobs({
+      defaultSheet: "2027",
+      sheetForHint: { "2026 ": "2026 " },
+      signatures: { "2027": ["titel"], "2026 ": ["titel"] },
+      signaturesAt: { "2027": { 0: sig }, "2026 ": { 0: sig } },
+      sheetOrder: ["2026 ", "2027"],
+      templates: [year],
+    });
+    expect(jobs).toEqual([
+      { kind: "known", sheetName: "2027", template: year, score: 1, signature: sig },
+    ]);
+    // Without a newer year the template reads its own sheet.
+    const own = planJobs({
+      defaultSheet: "2026 ",
+      sheetForHint: { "2026 ": "2026 " },
+      signatures: { "2026 ": sig, Nyförsäljning: ["kund", "timmar"] },
+      templates: [t("year", sig, { sheetHint: "2026 " })],
+    });
+    expect(own.map((j) => [j.kind, j.sheetName])).toEqual([["known", "2026 "]]);
+  });
+
   it("matches a template with a hand-picked header row on the sheet read at that row", () => {
     const own = ["konto", "belopp"];
     const templates = [
@@ -477,6 +649,7 @@ describe("contradictsCompany", () => {
 describe("runsWithSavedTemplate", () => {
   const saved = t("mbab", SIG, { company: "MBAB" });
   const card = {
+    fileId: "f2",
     status: "new" as const,
     signature: ["datum", "kund", "timmar", "status"],
     suggestions: { period: [], company: null },
@@ -505,6 +678,20 @@ describe("runsWithSavedTemplate", () => {
     expect(runsWithSavedTemplate(t("open", SIG), naming("MBR"))).toBe(true);
     const own = t("r", SIG, { sheetHint: "MB Restart", company: "MBR" });
     expect(runsWithSavedTemplate(own, { ...naming("MBAB"), sourceSheet: "MB Restart" })).toBe(true);
+  });
+
+  it("leaves the other cards of the sheet the template was saved from alone", () => {
+    // The monthly reconciliation's hours and invoicing cards: updating one template must
+    // not hand it to the other dataset's card.
+    const drift = { ...card, status: "drift" as const, sourceSheet: "2026 " };
+    expect(runsWithSavedTemplate(saved, drift, { fileId: "f2", sourceSheet: "2026 " })).toBe(false);
+    expect(runsWithSavedTemplate(saved, drift, { fileId: "f1", sourceSheet: "2026 " })).toBe(true);
+  });
+
+  it("runs a card on another year sheet with a template saved on a year sheet", () => {
+    const year = t("y", SIG, { sheetHint: "2026 " });
+    expect(runsWithSavedTemplate(year, { ...card, sourceSheet: "2027" })).toBe(true);
+    expect(runsWithSavedTemplate(year, { ...card, sourceSheet: "Nyförsäljning" })).toBe(false);
   });
 
   it("leaves the other company's card on a generically named sheet", () => {

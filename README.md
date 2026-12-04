@@ -12,6 +12,16 @@ pnpm verify   # typer, lint, tester, bygge
 pnpm dev
 ```
 
+## Första sjukrapporten
+
+Intelliplans sjukrapport anger kunden som arbetsställe, ofta stavat på ett annat sätt än i
+Månadsavstämningen. Första gången frågar granskningen därför om en rad arbetsställen. Välj
+”Samma som…” och kunden från avstämningen för varje arbetsställe som är en befintlig kund, och
+använd inte ”Lägg till alla som nya” där: då blir sjuktimmarna en egen kund, skild från kundens
+fakturerade timmar (sjukfrånvaro per kund och kundsidorna). Har arbetsställena redan lagts till
+som nya slår du ihop dem med rätt kund under Inställningar › Dimensioner › Kund (”Slå ihop…”).
+Valen sparas som alias, så nästa månad känns stavningen igen.
+
 ## Tester från början till slut
 
 Playwright-sviten i `e2e/` kör appen i en riktig webbläsare mot en **lokal** Supabase. Den laddar
@@ -34,8 +44,10 @@ pnpm e2e                     # alla projekt
 pnpm e2e --project=laptop    # uppladdningarna (seed-*) och en skärmstorlek
 ```
 
-Projekten körs i ordning. `seed-a` till `seed-e` publicerar exempelfilerna genom
+Projekten körs i ordning. `seed-a` till `seed-f` publicerar exempelfilerna genom
 uppladdningssidan och bygger på varandra, så ett steg som misslyckas hoppar över stegen efter.
+`seed-f` släpper hela månadspaketet på en gång (avstämningen, sjukfrånvaron, Workbusters fakturor
+och båda bolagens SIE-filer) och läser det med de inbyggda importmallarna, utan mappning.
 `projektor`, `laptop` och `mobil` läser datan i tre skärmstorlekar, och `sist` byter lösenordet
 fram och tillbaka och loggar ut alla enheter. Tester märkta `@once` ändrar data (rapporter,
 inställningar, spärren) och körs bara i `laptop`.

@@ -4,6 +4,7 @@ import {
   DELTA_GLYPH,
   deltaAriaLabel,
   deltaTone,
+  incompleteText,
   type DeltaLike,
   type DeltaTone,
 } from "./delta-text";
@@ -44,6 +45,24 @@ export function Delta({ delta, showAgainst = true, size = "md", className }: Del
     );
   }
   const against = delta.againstLabel.trim();
+  // Fewer months on one side than the other: no direction is claimed.
+  if (delta.incomplete) {
+    return (
+      <span
+        role="img"
+        aria-label={deltaAriaLabel(delta)}
+        data-incomplete=""
+        className={cn(
+          "num inline-flex flex-wrap items-baseline gap-x-1.5 text-muted-foreground",
+          SIZE_CLASS[size],
+          className,
+        )}
+      >
+        <span>{incompleteText(delta.incomplete)}</span>
+        {showAgainst && against ? <span className="whitespace-nowrap">{against}</span> : null}
+      </span>
+    );
+  }
   return (
     <span
       role="img"

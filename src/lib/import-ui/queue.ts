@@ -41,6 +41,8 @@ export interface ChoiceRequirements {
 
 export interface Suggestions {
   period: PeriodSuggestion[];
+  /** The file covers several months: no month is picked for the user. */
+  severalMonths?: boolean;
   company: CompanySuggestion | null;
   asOfDate?: string;
 }
@@ -53,6 +55,8 @@ export interface QueueItem {
   fileSize: number;
   /** Set for every job of a workbook with several known sheets. */
   sheetName?: string;
+  /** Another card reads the same sheet (with a template for another dataset). */
+  sharedSheet?: boolean;
   /** The sheet the job reads (also when there is only one). */
   sourceSheet?: string;
   /** Normalized headers of that sheet (to recognize it again after a template is saved). */
@@ -82,7 +86,7 @@ interface JobBase {
 export type JobOutcome =
   | (JobBase & { kind: "known"; template: TemplateRef; requires: ChoiceRequirements })
   | (JobBase & { kind: "drift"; template: TemplateRef; diff: SignatureDiff })
-  | (JobBase & { kind: "new" });
+  | (JobBase & { kind: "new"; note?: string });
 
 export type QueueAction =
   | { type: "add"; items: QueueItem[] }
@@ -98,6 +102,8 @@ export type QueueAction =
       requires: ChoiceRequirements;
       /** The mapping view's header row; omitted = detected (replaces an earlier choice). */
       headerRow?: number;
+      /** The sheet the mapping view read, when the user picked another one. */
+      sheetName?: string;
     }
   | { type: "run_done"; id: string; result: IngestResult }
   | { type: "failed"; id: string; message: string }
@@ -117,11 +123,16 @@ export function requiredChoices(config: TemplateConfig): ChoiceRequirements {
   };
 }
 
-/** Suggestions strong enough to pre-fill the chips (the user can always change them). */
+/**
+ * Suggestions strong enough to pre-fill the chips (the user can always change them). A file
+ * that covers several months gets no month: the whole file would be booked to it.
+ */
 export function autoChoices(requires: ChoiceRequirements, s: Suggestions): UploadChoices {
   const out: UploadChoices = {};
   const month = s.period[0];
-  if (requires.month && month && month.confidence >= 0.5) out.month = month.month;
+  if (requires.month && month && month.confidence >= 0.5 && !s.severalMonths) {
+    out.month = month.month;
+  }
   if (requires.company && s.company && s.company.confidence >= 0.6) out.company = s.company.company;
   if (requires.asOfDate && s.asOfDate) out.asOfDate = s.asOfDate;
   return out;
@@ -194,12 +205,14 @@ export function queueReducer(state: QueueItem[], action: QueueAction): QueueItem
       if (!item || item.status !== "reading" || action.jobs.length === 0) return state;
       const several = action.jobs.length > 1;
       const items = action.jobs.map((job, k): QueueItem => {
+        const shared = action.jobs.some((j, i) => i !== k && j.sheetName === job.sheetName);
         const base: QueueItem = {
           ...item,
           id: k === 0 ? item.id : `${item.id}:${k}`,
           sourceSheet: job.sheetName,
           signature: job.signature,
           ...(several ? { sheetName: job.sheetName } : {}),
+          ...(shared ? { sharedSheet: true } : {}),
           suggestions: job.suggestions,
         };
         if (job.kind === "known") {
@@ -209,7 +222,7 @@ export function queueReducer(state: QueueItem[], action: QueueAction): QueueItem
         }
         if (job.kind === "drift")
           return { ...base, template: job.template, drift: job.diff, status: "drift" };
-        return { ...base, status: "new" };
+        return { ...base, status: "new", ...(job.note ? { message: job.note } : {}) };
       });
       return [...state.slice(0, index), ...items, ...state.slice(index + 1)];
     }
@@ -270,6 +283,12 @@ export function queueReducer(state: QueueItem[], action: QueueAction): QueueItem
           message: undefined,
           result: undefined,
           ...(action.headerRow !== undefined ? { headerRow: action.headerRow } : {}),
+          ...(action.sheetName !== undefined ? { sourceSheet: action.sheetName } : {}),
+          // The card names its sheet when the file has several cards or another sheet was mapped.
+          ...(action.sheetName !== undefined &&
+          (item.sheetName !== undefined || action.sheetName !== item.sourceSheet)
+            ? { sheetName: action.sheetName }
+            : {}),
           choices: { ...autoChoices(action.requires, item.suggestions), ...item.choices },
         };
         if (action.headerRow === undefined) delete next.headerRow;
@@ -305,6 +324,19 @@ export function queueReducer(state: QueueItem[], action: QueueAction): QueueItem
     case "remove":
       return update(state, action.id, (item) => (ACTIVE.includes(item.status) ? item : null));
   }
+}
+
+/**
+ * What a card says about its sheet: "2026 " for a workbook with several cards, and
+ * "2026  – Bemanning – timmar" when two cards read that sheet with different templates.
+ */
+export function sheetLabel(
+  item: Pick<QueueItem, "sheetName" | "sharedSheet" | "template">,
+): string | null {
+  if (item.sheetName === undefined) return null;
+  return item.sharedSheet && item.template
+    ? `${item.sheetName} – ${item.template.name}`
+    : item.sheetName;
 }
 
 export function duplicateMessage(publishedAt: string): string {
@@ -400,9 +432,12 @@ export function templateRef(t: {
   };
 }
 
-/** Identity of a run: a result belongs to the template version and choices it was made with. */
-export function runToken(item: Pick<QueueItem, "template" | "choices" | "headerRow">): string {
+/** Identity of a run: a result belongs to the template version, sheet and choices it was made with. */
+export function runToken(
+  item: Pick<QueueItem, "template" | "choices" | "headerRow" | "sourceSheet">,
+): string {
   return JSON.stringify([
+    item.sourceSheet ?? null,
     item.template?.id ?? null,
     item.template?.version ?? null,
     item.choices.month ?? null,

@@ -22,12 +22,17 @@ import {
 } from "@/lib/import-ui/queue";
 import {
   planJobs,
+  resemblesNote,
   runsWithSavedTemplate,
   templateHeaderRows,
   templateHints,
   toRecognitionTemplate,
 } from "@/lib/import-ui/recognition";
-import { aliasTablesFromDictionary, type DictionaryEntry } from "@/lib/import-ui/review";
+import {
+  aliasTablesFromDictionary,
+  mergeDictionaryEntry,
+  type DictionaryEntry,
+} from "@/lib/import-ui/review";
 import { lookupDimensions } from "@/lib/import-ui/steps";
 import { findPublishedAction, loadDictionariesAction } from "@/app/(app)/ladda-upp/actions";
 import { createIngestClient, type IngestClient } from "./ingest-client";
@@ -41,7 +46,12 @@ export interface ImportQueue {
   remove(id: string): void;
   getDictionaries(keys: readonly string[]): Promise<Record<string, DictionaryEntry>>;
   rememberValues(dimension: string, entry: DictionaryEntry): void;
-  templateSaved(itemId: string, template: StoredTemplate, headerRow?: number): void;
+  templateSaved(
+    itemId: string,
+    template: StoredTemplate,
+    headerRow?: number,
+    sheetName?: string,
+  ): void;
   markPublished(id: string, summary: string, publishedAt: string): void;
 }
 
@@ -102,7 +112,11 @@ export function useImportQueue(
   }, []);
 
   const rememberValues = useCallback((dimension: string, entry: DictionaryEntry) => {
-    dictionaries.current = { ...dictionaries.current, [dimension]: entry };
+    const known = dictionaries.current[dimension];
+    dictionaries.current = {
+      ...dictionaries.current,
+      [dimension]: mergeDictionaryEntry(known, entry),
+    };
   }, []);
 
   const published = useCallback(async (sha256: string): Promise<PublishedFile[]> => {
@@ -191,11 +205,18 @@ export function useImportQueue(
           signature: (job.kind !== "new" && job.signature) || summary.signature,
           suggestions: {
             period: summary.periodSuggestions,
+            ...(summary.severalMonths ? { severalMonths: true } : {}),
             company: summary.companySuggestion,
             asOfDate: summary.asOfSuggestion,
           },
         };
-        if (job.kind === "new") return { ...base, kind: "new" };
+        if (job.kind === "new") {
+          return {
+            ...base,
+            kind: "new",
+            ...(job.resembles ? { note: resemblesNote(job.resembles) } : {}),
+          };
+        }
         const t = stored.find((x) => x.id === job.template.id)!;
         if (job.kind === "drift")
           return { ...base, kind: "drift", template: templateRef(t), diff: job.diff };
@@ -277,6 +298,7 @@ export function useImportQueue(
             aliases,
             ...groupContext,
             ...(item.headerRow !== undefined ? { headerRow: item.headerRow } : {}),
+            ...(item.sourceSheet !== undefined ? { sheetName: item.sourceSheet } : {}),
           });
           finish(
             res.ok
@@ -307,7 +329,7 @@ export function useImportQueue(
   }, []);
 
   const templateSaved = useCallback(
-    (itemId: string, template: StoredTemplate, headerRow?: number) => {
+    (itemId: string, template: StoredTemplate, headerRow?: number, sheetName?: string) => {
       setTemplates((list) => [...list.filter((t) => t.id !== template.id), template]);
       templatesRef.current = [
         ...templatesRef.current.filter((t) => t.id !== template.id),
@@ -315,11 +337,19 @@ export function useImportQueue(
       ];
       const ref = templateRef(template);
       const requires = requiredChoices(template.config);
-      dispatch({ type: "template_saved", id: itemId, template: ref, requires, headerRow });
+      dispatch({
+        type: "template_saved",
+        id: itemId,
+        template: ref,
+        requires,
+        headerRow,
+        ...(sheetName !== undefined ? { sheetName } : {}),
+      });
       // Other dropped files of the same new (or changed) report type run with it right away.
       const recognition = toRecognitionTemplate(template);
+      const savedFrom = itemsRef.current.find((i) => i.id === itemId);
       for (const other of itemsRef.current) {
-        if (other.id !== itemId && runsWithSavedTemplate(recognition, other)) {
+        if (other.id !== itemId && runsWithSavedTemplate(recognition, other, savedFrom)) {
           dispatch({ type: "template_saved", id: other.id, template: ref, requires });
         }
       }

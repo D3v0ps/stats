@@ -1,0 +1,814 @@
+[
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Alfa AB" },
+    "value": 126973.06
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Beta AB" },
+    "value": 314301.1
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Delta AB" },
+    "value": 111072.67
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Epsilon AB" },
+    "value": 365519.63
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Gamma AB" },
+    "value": 366871.61
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Zeta AB" },
+    "value": 350649.14
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Alfa AB" },
+    "value": 232865.22
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Beta AB" },
+    "value": 231128.09
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Delta AB" },
+    "value": 120698.32
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Epsilon AB" },
+    "value": 95622.71
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Eta AB" },
+    "value": 223871.67
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Gamma AB" },
+    "value": 399452.22
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Zeta AB" },
+    "value": 39927.62
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Alfa AB" },
+    "value": 235060.87
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Beta AB" },
+    "value": 286116.49
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Delta AB" },
+    "value": 354241.17
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Epsilon AB" },
+    "value": 291197.76
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Eta AB" },
+    "value": 125505.84
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Gamma AB" },
+    "value": 459819.57
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Theta AB" },
+    "value": 319598.92
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Zeta AB" },
+    "value": 150424.65
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Alfa AB" },
+    "value": 50045.63
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Beta AB" },
+    "value": 55078.16
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Delta AB" },
+    "value": 364618.62
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Epsilon AB" },
+    "value": 108536.94
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Eta AB" },
+    "value": 321002.85
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Gamma AB" },
+    "value": 170463.17
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Theta AB" },
+    "value": 334317.18
+  },
+  {
+    "metricKey": "fakturerat_ip",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Zeta AB" },
+    "value": 362098.79
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Alfa AB" },
+    "value": 126189.2734
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Beta AB" },
+    "value": 282496.8259
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Delta AB" },
+    "value": 101096.0902
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Epsilon AB" },
+    "value": 333642.9233
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Gamma AB" },
+    "value": 331435.1504
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Zeta AB" },
+    "value": 315376.7465
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Alfa AB" },
+    "value": 229990.3432
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Beta AB" },
+    "value": 198847.6403
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Delta AB" },
+    "value": 109791.8488
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Epsilon AB" },
+    "value": 84694.4093
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Eta AB" },
+    "value": 218377.889
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Gamma AB" },
+    "value": 353800.5355
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Zeta AB" },
+    "value": 35844.1251
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Alfa AB" },
+    "value": 201671.5461
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Beta AB" },
+    "value": 280850.5521
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Delta AB" },
+    "value": 321095.8047
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Epsilon AB" },
+    "value": 284051.8008
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Eta AB" },
+    "value": 113172.9055
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Gamma AB" },
+    "value": 402342.1288
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Theta AB" },
+    "value": 307834.5518
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Zeta AB" },
+    "value": 162621.2578
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Alfa AB" },
+    "value": 44040.1593
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Beta AB" },
+    "value": 48958.3763
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Delta AB" },
+    "value": 327722.6891
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Epsilon AB" },
+    "value": 97488.2788
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Eta AB" },
+    "value": 311334.0894
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Gamma AB" },
+    "value": 150869.7041
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Theta AB" },
+    "value": 312163.6367
+  },
+  {
+    "metricKey": "konsultkostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Zeta AB" },
+    "value": 340153.4128
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Alfa AB" },
+    "value": 78378.43
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Beta AB" },
+    "value": 187083.99
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Delta AB" },
+    "value": 66510.58
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Epsilon AB" },
+    "value": 212511.41
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Gamma AB" },
+    "value": 208449.78
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Zeta AB" },
+    "value": 207484.7
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Alfa AB" },
+    "value": 143743.96
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Beta AB" },
+    "value": 129121.84
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Delta AB" },
+    "value": 72709.83
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Epsilon AB" },
+    "value": 54641.55
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Eta AB" },
+    "value": 137344.58
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Gamma AB" },
+    "value": 228258.41
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Zeta AB" },
+    "value": 22686.15
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Alfa AB" },
+    "value": 133557.31
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Beta AB" },
+    "value": 175531.59
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Delta AB" },
+    "value": 207158.58
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Epsilon AB" },
+    "value": 178648.93
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Eta AB" },
+    "value": 72546.73
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Gamma AB" },
+    "value": 261261.12
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Theta AB" },
+    "value": 196072.96
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Zeta AB" },
+    "value": 101638.28
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Alfa AB" },
+    "value": 28597.5
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Beta AB" },
+    "value": 30598.98
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Delta AB" },
+    "value": 217034.89
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Epsilon AB" },
+    "value": 64992.18
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Eta AB" },
+    "value": 193375.21
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Gamma AB" },
+    "value": 97967.34
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Theta AB" },
+    "value": 201395.89
+  },
+  {
+    "metricKey": "lonekostnad",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Zeta AB" },
+    "value": 219453.81
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Alfa AB", "verksamhet": "Bemanning" },
+    "value": 422.89
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Beta AB", "verksamhet": "Bemanning" },
+    "value": 1075.01
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Delta AB", "verksamhet": "Bemanning" },
+    "value": 383.28
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Epsilon AB", "verksamhet": "Bemanning" },
+    "value": 1134.12
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Gamma AB", "verksamhet": "Bemanning" },
+    "value": 1194.76
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-01",
+    "dims": { "kund": "Kundbolag Zeta AB", "verksamhet": "Bemanning" },
+    "value": 1155.26
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Alfa AB", "verksamhet": "Bemanning" },
+    "value": 862.55
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Beta AB", "verksamhet": "Bemanning" },
+    "value": 709.11
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Delta AB", "verksamhet": "Bemanning" },
+    "value": 395.42
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Epsilon AB", "verksamhet": "Bemanning" },
+    "value": 322.35
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Eta AB", "verksamhet": "Bemanning" },
+    "value": 800.05
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Gamma AB", "verksamhet": "Bemanning" },
+    "value": 1240.4
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-02",
+    "dims": { "kund": "Kundbolag Zeta AB", "verksamhet": "Bemanning" },
+    "value": 128.84
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Alfa AB", "verksamhet": "Bemanning" },
+    "value": 730.46
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Beta AB", "verksamhet": "Bemanning" },
+    "value": 1063.57
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Delta AB", "verksamhet": "Bemanning" },
+    "value": 1153.38
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Epsilon AB", "verksamhet": "Bemanning" },
+    "value": 949.2
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Eta AB", "verksamhet": "Bemanning" },
+    "value": 395.35
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Gamma AB", "verksamhet": "Bemanning" },
+    "value": 1376.58
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Theta AB", "verksamhet": "Bemanning" },
+    "value": 1044.33
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-03",
+    "dims": { "kund": "Kundbolag Zeta AB", "verksamhet": "Bemanning" },
+    "value": 535.22
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Alfa AB", "verksamhet": "Bemanning" },
+    "value": 169.94
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Beta AB", "verksamhet": "Bemanning" },
+    "value": 167.73
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Delta AB", "verksamhet": "Bemanning" },
+    "value": 1191.91
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Epsilon AB", "verksamhet": "Bemanning" },
+    "value": 366.05
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Eta AB", "verksamhet": "Bemanning" },
+    "value": 1108.93
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Gamma AB", "verksamhet": "Bemanning" },
+    "value": 584.74
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Theta AB", "verksamhet": "Bemanning" },
+    "value": 1081.03
+  },
+  {
+    "metricKey": "timmar",
+    "company": "MBAB",
+    "month": "2024-04",
+    "dims": { "kund": "Kundbolag Zeta AB", "verksamhet": "Bemanning" },
+    "value": 1229.02
+  }
+]

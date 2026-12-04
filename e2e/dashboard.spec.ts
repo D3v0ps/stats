@@ -1,5 +1,5 @@
-// Översikt with the data the seed projects published (timmar for MB AB, SIE and participant
-// lists for both companies), then a drill from a KPI card into Utforska. Read-only.
+// Översikt with the data the seed projects published (timmar and Workbuster orders for MB AB,
+// SIE for both companies), then a drill from a KPI card into Utforska. Read-only.
 import { expect, test } from "./fixtures";
 import {
   kpiText,
@@ -14,9 +14,7 @@ import {
 const MONTH = "2026-09";
 const TIMMAR = truthFacts("intelliplan_timmar_MBAB_2026-09.xlsx");
 const SIE = ["mbab_2026_psaldo.se", "mbr_2026_trans_only.se"];
-const DELTAGARE = ["workbuster_deltagare_MBAB.xlsx", "workbuster_deltagare_MBR.xlsx"].flatMap(
-  truthFacts,
-);
+const ORDRAR = truthFacts("workbuster_ordrar_MBAB.xlsx");
 const sumOfCompanies = (group: string) =>
   SIE.reduce((sum, file) => sum + ledgerGroupTotal(file, group, MONTH), 0);
 
@@ -28,22 +26,14 @@ test("KPI cards show the published September numbers", async ({ page }) => {
   await expect(page.getByTestId("widget-timmar")).toContainText(
     kpiText("timmar", total(TIMMAR, "timmar")),
   );
-  const consultants = new Set(TIMMAR.map((f) => f.dims.konsult)).size;
-  await expect(page.getByTestId("widget-konsulter")).toContainText(
-    kpiText("konsulter", consultants),
-  );
   await expect(page.getByTestId("widget-resultat")).toContainText(
     kpiText("resultat", sumOfCompanies("resultat")),
   );
   await expect(page.getByTestId("widget-intakter")).toContainText(
     kpiText("intakter", sumOfCompanies("intakter")),
   );
-  // Both companies' participants in September (a snapshot: summed over companies, not months).
-  await expect(page.getByTestId("widget-aktiva-deltagare")).toContainText(
-    kpiText("aktiva_deltagare", total(DELTAGARE, "aktiva_deltagare", MONTH)),
-  );
-  await expect(page.getByTestId("widget-nya-deltagare")).toContainText(
-    kpiText("nya_deltagare", total(DELTAGARE, "nya_deltagare", MONTH)),
+  await expect(page.getByTestId("widget-af-intakt")).toContainText(
+    kpiText("af_intakt", total(ORDRAR, "af_intakt", MONTH)),
   );
 });
 

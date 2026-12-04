@@ -4,6 +4,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ImportTemplate, IngestResult, TemplateConfig } from "@/lib/contracts";
 import { migrateConfig, fillNewColumns } from "./drift";
+import { monthGuard } from "./months";
 import {
   IngestService,
   type ApplyResponse,
@@ -185,6 +186,21 @@ describe("fixture files through the mapping helpers", () => {
     expectTruth(facts, truthOf("budget_2026.xlsx"), "budget_2026.xlsx");
   });
 
+  it("leaves no month of a fixture out by default apart from open and stray ones", async () => {
+    // The synthetic files hold whole months; the month guard must not take them for partial.
+    // Only the late invoices of the Workbuster export are stray.
+    const now = new Date("2026-12-15T12:00:00Z");
+    for (const f of withTemplates) {
+      for (const template of templatesOf(f.file)) {
+        const guarded = monthGuard(await apply(f.file, template), [], now);
+        expect(
+          guarded.filter((g) => g.reason !== "open").map((g) => `${g.month} ${g.reason}`),
+          f.file,
+        ).toEqual((f.strayMonths ?? []).map((m) => `${m} stray`));
+      }
+    }
+  });
+
   it("never lets removed columns reach the preview", async () => {
     const template = templatesOf("intelliplan_timmar_MBAB_2026-09.xlsx")[0]!;
     const file = "intelliplan_timmar_MBAB_2026-09.xlsx";
@@ -265,10 +281,12 @@ describe("recognition of the fixture files", () => {
   it("recognizes every file by a compatible template of its own dataset", async () => {
     for (const f of withTemplates) {
       if (f.file === "budget_2026.xlsx") continue;
+      // The monthly reconciliation feeds two datasets from one sheet: one job each.
       const jobs = await recognize(f.file, all);
-      expect(jobs, f.file).toHaveLength(1);
-      expect(jobs[0]?.kind, f.file).toBe("known");
-      if (jobs[0]?.kind === "known") expect(jobs[0].template.datasetKey).toBe(f.datasetKey);
+      expect(
+        jobs.map((j) => (j.kind === "known" ? j.template.datasetKey : j.kind)),
+        f.file,
+      ).toEqual(f.datasetKeys);
     }
   });
 
@@ -381,6 +399,30 @@ describe("recognition of the fixture files", () => {
     const sheet = res.sheets[res.defaultSheet]!;
     expect(sheet.periodSuggestions[0]?.month).toBe("2026-09");
     expect(sheet.companySuggestion?.company).toBe("MBAB");
+  });
+
+  it("still picks the month of every single-month fixture by itself", async () => {
+    for (const f of withTemplates) {
+      for (const template of templatesOf(f.file)) {
+        const config = template.config;
+        if (config.kind !== "table" || config.period.kind !== "per_upload") continue;
+        const res = ok<RecognizeResponse>(
+          await service.handle({
+            op: "recognize",
+            fileId: f.file,
+            hints: templateHints([toRecognitionTemplate({ ...template, id: f.file })]),
+            today: TODAY,
+          }),
+        );
+        const sheet = res.sheets[res.sheetForHint[template.sheetHint ?? ""] ?? res.defaultSheet];
+        expect(sheet?.severalMonths, f.file).toBe(false);
+        const warnings = (await apply(f.file, template)).report.warnings;
+        expect(
+          warnings.filter((w) => w.includes("flera månader")),
+          f.file,
+        ).toEqual([]);
+      }
+    }
   });
 });
 

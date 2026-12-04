@@ -1,4 +1,4 @@
-// Runs once in the Playwright runner, after the webServer has started (Playwright 1.56 sets up
+// Runs once in the Playwright runner, after the webServer has started (Playwright sets up
 // plugins such as webServer before globalSetup). Resets the LOCAL database and creates the one
 // login user with a fresh random password. Workers are forked afterwards and inherit
 // process.env, so the password reaches them without being written to disk or logged.

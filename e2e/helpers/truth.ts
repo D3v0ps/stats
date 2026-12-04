@@ -147,6 +147,29 @@ function columnValues(file: string, header: string): string[] {
 }
 
 /**
+ * What the monthly pack's exports say about people: the sick-leave report's consultants and
+ * delivery managers, Workbuster's coaches, and its participant references and order numbers.
+ * None of it is ever stored. Names are given as written and with their spaces collapsed (the
+ * export doubles some).
+ */
+export function monthlyPackPersonalValues(): { names: string[]; references: string[] } {
+  const names = new Set<string>();
+  for (const name of [
+    ...columnValues("intelliplan_sjuk_MBAB_202401-202403.xlsx", "Konsult"),
+    ...columnValues("intelliplan_sjuk_MBAB_202401-202403.xlsx", "Leveransansvarig"),
+    ...columnValues("workbuster_fakturor_MBAB_2024.xlsx", "Ansvarig coach"),
+  ]) {
+    names.add(name);
+    names.add(name.replace(/\s+/g, " "));
+  }
+  const references = new Set([
+    ...columnValues("workbuster_fakturor_MBAB_2024.xlsx", "Genomförandereferens"),
+    ...columnValues("workbuster_fakturor_MBAB_2024.xlsx", "Ordernummer"),
+  ]);
+  return { names: [...names], references: [...references] };
+}
+
+/**
  * The people in the fixtures, consultants (Intelliplan) and AF participants (Workbuster), as
  * "Förnamn Efternamn" and as "Efternamn, Förnamn" (the frånvaro export). Names are never
  * stored, so no page may ever show one.

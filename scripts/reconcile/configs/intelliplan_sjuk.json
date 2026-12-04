@@ -1,0 +1,35 @@
+{
+  "name": "Intelliplan – sjukfrånvaro (ReportData)",
+  "kind": "table",
+  "header": ["Konsult_Id", "Frånvarotimmar"],
+  "columns": {
+    "kund": ["Arbetsställe (Kund)"],
+    "konsult_id": ["Konsult_Id"],
+    "datum": ["Datum"],
+    "orsak": ["Frånvaroorsak"],
+    "timmar": ["Frånvarotimmar"]
+  },
+  "classify": [
+    {
+      "column": "orsak",
+      "into": "sjuktyp",
+      "rules": [
+        { "starts_with": "sjuk lo", "label": "Sjuk LO" },
+        { "starts_with": "sjuk uni", "label": "Sjuk UNI" },
+        { "starts_with": "sjuk", "label": "Sjuk övrigt" }
+      ],
+      "otherwise": "empty"
+    }
+  ],
+  "exclude": [
+    { "label": "inte sjukfrånvaro / not sick leave", "column": "sjuktyp", "empty": true },
+    { "label": "0 timmar / zero hours", "column": "timmar", "equals": "0" }
+  ],
+  "company": { "filename_regex": "_(MBAB|MBR)[_.]" },
+  "period": { "column": "datum" },
+  "dims": { "kund": "kund", "konsult": "konsult_id", "franvarotyp": "sjuktyp" },
+  "metrics": [
+    { "key": "sjuktimmar", "sum": "timmar" },
+    { "key": "sjukpass", "count_rows": true }
+  ]
+}

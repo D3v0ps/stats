@@ -1,8 +1,14 @@
 // Recognition: which template fits a file, what changed since the template was
 // saved, and which month and company the file most likely covers.
 import type { CompanyCode, DetectedTable, SignatureDiff } from "@/lib/contracts";
-import { extractMonthCandidates, parseDateSv, resultMonth } from "@/lib/core/dates-sv";
+import {
+  extractMonthCandidates,
+  extractMonthRange,
+  parseDateSv,
+  resultMonth,
+} from "@/lib/core/dates-sv";
 import { similarity } from "@/lib/core/levenshtein";
+import { isPlaceholderHeader } from "./cells";
 
 /** Normalized headers in source order. */
 export function headerSignature(table: DetectedTable): string[] {
@@ -44,11 +50,22 @@ function common(list: string[], other: string[]): string[] {
 }
 
 /**
+ * Columns without a header ("kolumn j") hold free-text notes that come and go from month to
+ * month, so they never make a file differ from a template.
+ */
+function headed(sig: readonly string[]): string[] {
+  return sig.filter((h) => !isPlaceholderHeader(h));
+}
+
+/**
  * Compare a template's signature with a file's. Likely renames (similarity
  * >= 0.6, paired greedily best-first) are reported under `renamed` and not
  * repeated under added/removed. Order changes alone keep the file compatible.
+ * Columns without a header ("kolumn j") are left out on both sides.
  */
-export function diffSignature(templateSig: string[], fileSig: string[]): SignatureDiff {
+export function diffSignature(templateSignature: string[], fileSignature: string[]): SignatureDiff {
+  const templateSig = headed(templateSignature);
+  const fileSig = headed(fileSignature);
   let added = minus(fileSig, templateSig);
   let removed = minus(templateSig, fileSig);
 
@@ -86,8 +103,8 @@ export function diffSignature(templateSig: string[], fileSig: string[]): Signatu
 }
 
 function jaccard(a: string[], b: string[]): number {
-  const A = new Set(a);
-  const B = new Set(b);
+  const A = new Set(headed(a));
+  const B = new Set(headed(b));
   if (A.size === 0 && B.size === 0) return 0;
   let inter = 0;
   for (const x of A) if (B.has(x)) inter++;
@@ -140,6 +157,43 @@ export interface PeriodSuggestion {
 const PRINT_DATE_LINE = /utskri|skapad|genererad|printed|export|hämtad/i;
 const PERIOD_LINE = /period|månad|avser|redovisning|rapport för/i;
 
+/** The months date values fall in, with each month's share of the readable values. */
+export function dateMonths(values: readonly unknown[]): { month: string; share: number }[] {
+  const perMonth = new Map<string, number>();
+  let parsed = 0;
+  for (const v of values) {
+    if (typeof v !== "string" && typeof v !== "number") continue;
+    const month = resultMonth(parseDateSv(v));
+    if (!month) continue;
+    parsed++;
+    perMonth.set(month, (perMonth.get(month) ?? 0) + 1);
+  }
+  return [...perMonth]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([month, n]) => ({ month, share: n / parsed }));
+}
+
+/** A month holding at least this share of a date column counts as one the file covers. */
+const MONTH_SHARE = 0.1;
+
+/**
+ * The file covers several months: its name or heading names a range of months, or its date
+ * column has several months with a real share of the rows. No single month is then a safe
+ * guess for a template that books the whole file to one month.
+ */
+export function spansSeveralMonths(
+  fileName: string,
+  metaLines: string[],
+  dateColumnValues?: readonly unknown[],
+): boolean {
+  for (const text of [fileName, ...metaLines]) {
+    const range = extractMonthRange(text);
+    if (range && range.from !== range.to) return true;
+  }
+  const months = dateMonths(dateColumnValues ?? []);
+  return months.filter((m) => m.share >= MONTH_SHARE).length > 1;
+}
+
 /**
  * Rank month candidates from the file name, the meta lines above the table and
  * (optionally) the values of a date column. Evidence for the same month from
@@ -163,20 +217,8 @@ export function suggestPeriod(
     for (const c of extractMonthCandidates(line)) add(c.month, "meta", c.confidence * factor);
   }
 
-  if (dateColumnValues && dateColumnValues.length > 0) {
-    const perMonth = new Map<string, number>();
-    let parsed = 0;
-    for (const v of dateColumnValues) {
-      if (typeof v !== "string" && typeof v !== "number") continue;
-      const month = resultMonth(parseDateSv(v));
-      if (!month) continue;
-      parsed++;
-      perMonth.set(month, (perMonth.get(month) ?? 0) + 1);
-    }
-    for (const [month, n] of perMonth) {
-      const share = n / parsed;
-      if (share >= 0.05) add(month, "data", 0.9 * share);
-    }
+  for (const { month, share } of dateMonths(dateColumnValues ?? [])) {
+    if (share >= 0.05) add(month, "data", 0.9 * share);
   }
 
   return [...evidence.entries()]

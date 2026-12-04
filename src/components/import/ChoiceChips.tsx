@@ -81,7 +81,7 @@ export function ChoiceChips({
   const { requires, choices } = item;
   if (!requires.month && !requires.company && !requires.asOfDate) return null;
   return (
-    <div className="flex flex-wrap gap-2" data-testid="choice-chips">
+    <div className="flex flex-wrap items-center gap-2" data-testid="choice-chips">
       {requires.month ? (
         <Chip icon={<CalendarDays />} label="Månad" missing={!choices.month}>
           {(id) => (
@@ -125,6 +125,11 @@ export function ChoiceChips({
             </select>
           )}
         </Chip>
+      ) : null}
+      {requires.month && item.suggestions.severalMonths && !choices.month ? (
+        <span className="text-sm text-muted-foreground" data-testid="several-months">
+          Filen har siffror för flera månader, men allt bokförs på en månad. Välj den själv.
+        </span>
       ) : null}
       {requires.asOfDate ? (
         <Chip icon={<CalendarCheck />} label="Exportdatum" missing={!choices.asOfDate}>

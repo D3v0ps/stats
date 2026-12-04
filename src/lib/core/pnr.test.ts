@@ -5,6 +5,7 @@ import {
   containsPersonnummer,
   detectPersonalColumn,
   isOrgNr,
+  isParticipantIdHeader,
   isPersonnummer,
   luhnValid,
   redactPersonnummer,
@@ -249,6 +250,40 @@ describe("detectPersonalColumn", () => {
     expect(detectPersonalColumn("Konsult", ["1001", "1002"]).kind).toBeNull();
   });
 
+  it("reads names padded with double spaces as names", () => {
+    expect(detectPersonalColumn("Konsult", ["Anna  Svensson", "Bo   Ek", "Karin Öberg"]).kind).toBe(
+      "name",
+    );
+  });
+
+  it.each([
+    "Leveransansvarig",
+    "Ansvarig coach",
+    "Handledare",
+    "Säljare",
+    "Kontaktperson",
+    "Kundansvarig",
+  ])("detects names under %j by values", (header) => {
+    expect(detectPersonalColumn(header, ["Anna Svensson", "Bo  Ek", "Karin Öberg"]).kind).toBe(
+      "name",
+    );
+  });
+
+  it.each(["Konsult_Id", "Leveransansvarig_Id", "Coach id", "Konsult-id"])(
+    "leaves the id column %j next to a name column alone",
+    (header) => {
+      expect(detectPersonalColumn(header, ["1001", "1002", "1003"]).kind).toBeNull();
+    },
+  );
+
+  it("needs name-like values under a person word, not just the word", () => {
+    expect(detectPersonalColumn("Ansvarig enhet", ["Ekonomi", "Lager", "Kundtjänst"]).kind).toBe(
+      null,
+    );
+    expect(detectPersonalColumn("Konsultkostnad", ["12 500", "8 000"]).kind).toBeNull();
+    expect(detectPersonalColumn("Fakturerade deltagare", ["12", "8"]).kind).toBeNull();
+  });
+
   it("returns null for ordinary business columns", () => {
     expect(detectPersonalColumn("Timmar", ["8,5", "7"]).kind).toBeNull();
     expect(detectPersonalColumn("Verksamhet", ["KROM", "ROM2"]).kind).toBeNull();
@@ -283,6 +318,31 @@ describe("personnummer that lost their leading zero in Excel", () => {
     expect(columnContainsPersonnummer(["1", "2", "3", "4", PNR])).toBe(true);
     expect(columnContainsPersonnummer(["1001", "1002", 46295])).toBe(false);
     expect(columnContainsPersonnummer([])).toBe(false);
+  });
+});
+
+describe("isParticipantIdHeader", () => {
+  it("names the AF participant's id headers and nothing else", () => {
+    for (const h of [
+      "Genomförandereferens",
+      "Deltagar-id",
+      "Deltagar ID",
+      "GEN-nummer",
+      "GEN nr",
+      "Gen",
+    ]) {
+      expect(isParticipantIdHeader(h), h).toBe(true);
+    }
+    for (const h of [
+      "Fakturanummer",
+      "Ordernummer",
+      "Referens",
+      "Konsult_Id",
+      "Deltagare",
+      "Generell",
+    ]) {
+      expect(isParticipantIdHeader(h), h).toBe(false);
+    }
   });
 });
 

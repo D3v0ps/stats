@@ -40,6 +40,22 @@ describe("<KpiCard>", () => {
     expect(html).toContain("2 av 3 mån har data");
   });
 
+  it("hides up and down when the comparison has data for fewer months than it spans", () => {
+    const html = render({
+      ...base,
+      delta: {
+        direction: "up",
+        formatted: `+44${NBSP}%`,
+        favorable: true,
+        againstLabel: "mot okt 2024 – sep 2025",
+        incomplete: { withData: 10, expected: 12 },
+      },
+    });
+    expect(html).toContain("jämförelse ofullständig (10 av 12 mån)");
+    expect(html).not.toContain("▲");
+    expect(html).not.toContain("Ökning");
+  });
+
   it("shows 'Saknas' when there is no data and hides the delta", () => {
     const html = render({
       ...base,

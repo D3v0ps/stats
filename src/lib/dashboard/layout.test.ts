@@ -17,10 +17,10 @@ describe("dashboard layout", () => {
     const blocks = layoutBlocks(DEFAULT_DASHBOARD.widgets);
     expect(blocks.map((b) => [b.kind, b.widgets.map((x) => x.id)])).toEqual([
       ["kpi", ["resultat", "intakter"]],
-      ["kpi", ["aktiva-deltagare", "timmar", "konsulter"]],
-      ["kpi", ["resultatandel", "faktor", "sjukfranvaro", "nya-deltagare"]],
+      ["kpi", ["af-intakt", "fakturerade-deltagare", "timmar", "tb1"]],
+      ["kpi", ["resultatmarginal", "tb-marginal", "faktor", "sjukfranvaro"]],
       ["bento", ["resultat-per-manad", "resultat-per-bolag"]],
-      ["bento", ["deltagare-per-verksamhet", "timmar-per-kund"]],
+      ["bento", ["resultat-per-kostnadsstalle", "af-intakt-per-verksamhet", "timmar-per-kund"]],
       ["bento", ["intakter-mot-budget"]],
     ]);
   });

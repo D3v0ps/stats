@@ -7,6 +7,7 @@ import {
   addStep,
   companyChoice,
   defaultCaseMetrics,
+  distinctCounterMetrics,
   fromTemplateConfig,
   hasBlockingProblems,
   headerRowFromInput,
@@ -33,6 +34,7 @@ import {
   usagesFor,
   validateMapping,
   defaultColumnFor,
+  type MappingCatalog,
   type MappingState,
   type SourceColumnInfo,
 } from "./mapping";
@@ -140,6 +142,30 @@ describe("edits", () => {
     expect(s.tools).toEqual([{ op: "clean", column: "tid", as: "hours" }]);
     expect(s.order).toEqual(["tid", "kund"]);
     expect(toolOutput(s).columns).toContain("tid");
+  });
+
+  it("keeps a step that replaces its column's values in place on the renamed column", () => {
+    const inPlace: Step = {
+      op: "classify",
+      column: "kund",
+      into: "kund",
+      rules: [{ operator: "contains", value: "acme", label: "Acme" }],
+      otherwise: "keep",
+      caseSensitive: false,
+    };
+    let s = addStep(timmar(), inPlace);
+    s = addStep(s, { op: "split", column: "datum", mode: "year_month", into: ["datum", "mån"] });
+    s = renameSource(renameSource(s, "kund", "uppdragsgivare"), "datum", "dag");
+    expect(s.tools).toEqual([
+      { ...inPlace, column: "uppdragsgivare", into: "uppdragsgivare" },
+      { op: "split", column: "dag", mode: "year_month", into: ["dag", "mån"] },
+    ]);
+    // The categories stay in the column the mapping follows; no stray column appears.
+    expect(toolOutput(s).columns).not.toContain("kund");
+    expect(s.fields.uppdragsgivare?.dimensionKey).toBe("kund");
+    // A classify into a new column keeps that name.
+    const copy = renameSource(addStep(timmar(), { ...inPlace, into: "grupp" }), "kund", "k");
+    expect(copy.tools).toEqual([{ ...inPlace, column: "k", into: "grupp" }]);
   });
 
   it("moves single-use usages to the new column", () => {
@@ -308,11 +334,256 @@ describe("validation", () => {
     );
   });
 
+  it("blocks names for a personal dimension when the file has the id next to them", () => {
+    const sources = [
+      src("konsult_id"),
+      src("konsult", { header: "Konsult", personal: true }),
+      src("datum", { inferredType: "date" }),
+      src("sjuktimmar", { inferredType: "hours" }),
+    ];
+    const base = initialMapping(sources, [], {
+      datasetKey: "ip_franvaro",
+      templateName: "Sjuk",
+      catalog: SEED_CATALOG,
+    });
+    let s = setField(base, "datum", { usage: "period", type: "date" });
+    s = setField(s, "sjuktimmar", { usage: "measure", type: "hours", metricKey: "sjuktimmar" });
+    const names = setField(setKeep(s, "konsult", true), "konsult", {
+      usage: "dimension",
+      dimensionKey: "konsult",
+    });
+    expect(messages(names)).toContain("Använd ”KONSULT_ID” för konsult, inte namnen i ”Konsult”.");
+    const ids = setField(s, "konsult_id", { usage: "dimension", dimensionKey: "konsult" });
+    expect(hasBlockingProblems(validateMapping(ids, SEED_CATALOG))).toBe(false);
+    // Without an id column next to them the names are only advised against elsewhere.
+    const alone = initialMapping(sources.slice(1), [], {
+      datasetKey: "ip_franvaro",
+      templateName: "Sjuk",
+      catalog: SEED_CATALOG,
+    });
+    expect(
+      messages(
+        setField(setKeep(alone, "konsult", true), "konsult", {
+          usage: "dimension",
+          dimensionKey: "konsult",
+        }),
+      ).some((m) => m.startsWith("Använd")),
+    ).toBe(false);
+  });
+
   it("advises on kept personal columns", () => {
     let s = setKeep(timmar(), "namn", true);
     s = setField(s, "namn", { usage: "dimension", dimensionKey: "verksamhet" });
     const p = validateMapping(s, SEED_CATALOG).find((x) => x.message.includes("personuppgifter"));
     expect(p).toMatchObject({ blocking: false });
+  });
+});
+
+describe("distinct counter (Räkna unika)", () => {
+  // The seeded wb_ordrar plus a snapshot metric to count into (synthetic catalog).
+  const CATALOG: MappingCatalog = {
+    ...SEED_CATALOG,
+    metrics: [
+      ...SEED_CATALOG.metrics,
+      { key: "deltagare_test", name: "Deltagare", kind: "snapshot", datasetKey: "wb_ordrar" },
+    ],
+  };
+  const ORDER_SOURCES = [
+    src("referens"),
+    src("projekt"),
+    src("period", { inferredType: "date" }),
+    src("belopp", { inferredType: "amount" }),
+  ];
+  const ORDER_SUGGESTIONS: ColumnMapping[] = [
+    { column: "referens", type: "text", usage: "ignore", personal: false, keep: true },
+    {
+      column: "projekt",
+      type: "text",
+      usage: "dimension",
+      dimensionKey: "verksamhet",
+      personal: false,
+      keep: true,
+    },
+    { column: "period", type: "date", usage: "period", personal: false, keep: true },
+    {
+      column: "belopp",
+      type: "amount",
+      usage: "measure",
+      metricKey: "af_intakt",
+      personal: false,
+      keep: true,
+    },
+  ];
+  const COUNTER = {
+    metricKey: "deltagare_test",
+    kind: "count_distinct" as const,
+    column: "referens",
+    positiveOf: "af_intakt",
+  };
+  const orders = () =>
+    addCounter(
+      initialMapping(ORDER_SOURCES, ORDER_SUGGESTIONS, {
+        datasetKey: "wb_ordrar",
+        templateName: "Fakturor",
+        catalog: CATALOG,
+      }),
+      COUNTER,
+    );
+  const messages = (s: MappingState) => validateMapping(s, CATALOG).map((p) => p.message);
+
+  it("makes the counted column the id and saves the counter with the template", () => {
+    const s = orders();
+    expect(s.fields.referens).toEqual({ type: "text", usage: "case_key" });
+    expect(messages(s)).toEqual(["Bolaget väljs vid varje uppladdning."]);
+    const config = toTemplateConfig(s, CATALOG);
+    expect(config).toMatchObject({
+      kind: "table",
+      counters: [COUNTER],
+      columns: expect.arrayContaining([
+        expect.objectContaining({ column: "referens", usage: "case_key" }),
+      ]),
+    });
+    const opened = fromTemplateConfig(config, ORDER_SOURCES, {
+      datasetKey: "wb_ordrar",
+      templateName: "Fakturor",
+      catalog: CATALOG,
+    });
+    expect(opened.counters).toEqual([COUNTER]);
+    expect(opened.fields.referens?.usage).toBe("case_key");
+  });
+
+  it("frees the id column again when the counter is removed", () => {
+    const s = removeCounter(orders(), "deltagare_test");
+    expect(s.counters).toEqual([]);
+    expect(s.fields.referens?.usage).toBe("ignore");
+  });
+
+  it("follows a rename of the id column", () => {
+    const s = renameSource(orders(), "referens", "ref");
+    expect(s.counters).toEqual([{ ...COUNTER, column: "ref" }]);
+    expect(messages(s)).toEqual(["Bolaget väljs vid varje uppladdning."]);
+  });
+
+  it("blocks a counter without its id column or amount, and an id nothing counts", () => {
+    expect(messages(setKeep(orders(), "referens", false))).toContain(
+      "”Räkna unika” använder kolumnen ”referens”, som inte finns.",
+    );
+    expect(messages(setField(orders(), "referens", { usage: "ignore" }))).toContain(
+      "Kolumnen ”referens” som räknas av ”Räkna unika” ska användas som ”Id”.",
+    );
+    expect(messages(setField(orders(), "belopp", { usage: "ignore" }))).toContain(
+      "”Räkna unika” räknar bara med AF-ersättning över noll: välj kolumnen med AF-ersättning.",
+    );
+    const lonely = { ...orders(), counters: [] };
+    expect(messages(lonely)).toContain(
+      "Kolumnen ”referens”: ett id används bara av verktyget ”Räkna unika”.",
+    );
+  });
+
+  it("never lets the id, or a column made from it, be grouped on", () => {
+    // The id column itself can only have one usage; a copy made by a step is caught.
+    const s = setField(
+      addStep(orders(), {
+        op: "classify",
+        column: "referens",
+        into: "kopia",
+        rules: [{ operator: "starts_with", value: "9", label: "Nio" }],
+        otherwise: "keep",
+        caseSensitive: false,
+      }),
+      "kopia",
+      { usage: "dimension", dimensionKey: "ort" },
+    );
+    expect(messages(s)).toContain(
+      "Kolumnen ”kopia” bygger på id-kolumnen ”referens” och kan inte grupperas på: id räknas men sparas aldrig.",
+    );
+  });
+
+  it("counts unique ids only into a snapshot metric", () => {
+    const into = (metricKey: string) =>
+      addCounter(
+        initialMapping(ORDER_SOURCES, ORDER_SUGGESTIONS, {
+          datasetKey: "wb_ordrar",
+          templateName: "Fakturor",
+          catalog: SEED_CATALOG,
+        }),
+        { ...COUNTER, metricKey },
+      );
+    const snapshot = validateMapping(into("fakturerade_deltagare"), SEED_CATALOG);
+    expect(hasBlockingProblems(snapshot)).toBe(false);
+
+    // A distinct count stored as a sum would be added up over months.
+    let sick = initialMapping(
+      [src("konsult_id"), src("datum", { inferredType: "date" }), src("timmar")],
+      [],
+      { datasetKey: "ip_franvaro", templateName: "Sjuk", catalog: SEED_CATALOG },
+    );
+    sick = setPeriodColumn(sick, "datum");
+    sick = addCounter(sick, {
+      kind: "count_distinct",
+      metricKey: "sjukpass",
+      column: "konsult_id",
+    });
+    const problems = validateMapping(sick, SEED_CATALOG);
+    expect(problems).toContainEqual({
+      message:
+        "”Räkna unika” räknar per månad och kan inte läggas ihop över månader: välj ett mått av typen ögonblicksbild i stället för Sjukpass.",
+      blocking: true,
+    });
+    expect(distinctCounterMetrics(SEED_CATALOG, "wb_ordrar").map((m) => m.key)).toEqual([
+      "fakturerade_deltagare",
+    ]);
+    expect(distinctCounterMetrics(SEED_CATALOG, "ip_franvaro")).toEqual([]);
+  });
+
+  it("never groups on a participant id, whatever usage it is given", () => {
+    const sources = [
+      src("genomförandereferens", { header: "Genomförandereferens" }),
+      ...ORDER_SOURCES.slice(1),
+    ];
+    const suggestions = ORDER_SUGGESTIONS.map((m) =>
+      m.column === "referens" ? { ...m, column: "genomförandereferens" } : m,
+    );
+    const base = initialMapping(sources, suggestions, {
+      datasetKey: "wb_ordrar",
+      templateName: "Fakturor",
+      catalog: SEED_CATALOG,
+    });
+    const grouped = setField(base, "genomförandereferens", {
+      usage: "dimension",
+      dimensionKey: "ordertyp",
+    });
+    expect(validateMapping(grouped, SEED_CATALOG)).toContainEqual({
+      message:
+        "”Genomförandereferens” är deltagarens id: det kan bara räknas med ”Räkna unika”, aldrig grupperas på.",
+      blocking: true,
+    });
+    const copied = setField(
+      addStep(base, {
+        op: "classify",
+        column: "genomförandereferens",
+        into: "serie",
+        rules: [{ operator: "starts_with", value: "9", label: "Nio" }],
+        otherwise: "keep",
+        caseSensitive: false,
+      }),
+      "serie",
+      { usage: "dimension", dimensionKey: "ort" },
+    );
+    expect(validateMapping(copied, SEED_CATALOG)).toContainEqual({
+      message:
+        "Kolumnen ”serie” bygger på deltagarens id ”Genomförandereferens” och kan inte grupperas på: id räknas men sparas aldrig.",
+      blocking: true,
+    });
+    // Left out, or ignored, it is no problem.
+    expect(
+      validateMapping(base, SEED_CATALOG).some((p) => p.message.includes("deltagarens id")),
+    ).toBe(false);
+  });
+
+  it("offers the id usage in table reports but no other case usage", () => {
+    expect(usagesFor("table")).toContain("case_key");
+    expect(usagesFor("table")).not.toContain("case_start");
   });
 });
 
@@ -630,6 +901,22 @@ describe("simulateColumns", () => {
       { op: "split", column: "a", mode: "year_month", into: ["år", "mån"] },
       { op: "constant", column: "k", value: "1" },
       { op: "unpivot", columns: ["d", "e"], nameColumn: "n", valueColumn: "v" },
+      {
+        op: "classify",
+        column: "bc",
+        into: "grupp",
+        rules: [{ operator: "contains", value: "x", label: "X" }],
+        otherwise: "keep",
+        caseSensitive: false,
+      },
+      {
+        op: "classify",
+        column: "k",
+        into: "k",
+        rules: [{ operator: "equals", value: "1", label: "Ett" }],
+        otherwise: "keep",
+        caseSensitive: false,
+      },
       { op: "reorder", order: ["k"] },
     ];
     const flow = simulateColumns(["a", "b", "c", "d", "e"], steps);
@@ -639,7 +926,7 @@ describe("simulateColumns", () => {
     };
     expect(flow.columns).toEqual(applySteps(table, steps, { aliases: {} }).table.columns);
     expect(flow.consumedBy).toEqual({ b: 0, c: 0, a: 1, d: 3, e: 3 });
-    expect(flow.createdBy).toEqual({ bc: 0, år: 1, mån: 1, k: 2, n: 3, v: 3 });
+    expect(flow.createdBy).toEqual({ bc: 0, år: 1, mån: 1, k: 2, n: 3, v: 3, grupp: 4 });
     expect(flow.broken).toEqual([]);
   });
 

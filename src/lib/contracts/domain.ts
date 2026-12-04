@@ -84,6 +84,8 @@ export const SEEDED_DIMENSIONS = {
   resultattyp: { label: "Resultat", personal: false },
   ordertyp: { label: "Ordertyp", personal: false },
   kontogrupp: { label: "Kontogrupp", personal: false },
+  niva: { label: "Nivå", personal: false },
+  underleverantor: { label: "Underleverantör", personal: false },
 } as const;
 export type SeededDimensionKey = keyof typeof SEEDED_DIMENSIONS;
 
@@ -112,4 +114,4 @@ export const PeriodSelectionSchema = z.object({
 export type PeriodSelectionInput = z.infer<typeof PeriodSelectionSchema>;
 
 /** Bumped whenever aggregation semantics in ingest change. Publish rejects older payloads. */
-export const ENGINE_VERSION = 1;
+export const ENGINE_VERSION = 2;

@@ -243,9 +243,24 @@ const ORG_QUALIFIER =
 const NON_PERSONAL_ID =
   /(?:anställnings ?-?id|anställningsnummer|anst\.? ?nr|(?:^|[^\p{L}])gen(?:[- ]?(?:nummer|nr))?(?:$|[^\p{L}])|referens|ref ?nr|^id$|konsult ?-?id|deltagar ?-?id|kundnummer|uppdragsnummer)/u;
 
-// Headers under which personal names commonly appear without saying "namn".
+// The AF participant's own id (the participant subset of NON_PERSONAL_ID).
+const PARTICIPANT_ID =
+  /(?:genomförande ?-?(?:referens|nummer|nr|id)|deltagar ?-?(?:id|nummer|nr|referens)|(?:^|[^\p{L}])gen(?:[- ]?(?:nummer|nr))?(?:$|[^\p{L}]))/u;
+
+/**
+ * A header naming the AF participant's id (Genomförandereferens, Deltagar-id, GEN-nummer).
+ * Participants are counts only: the id may be counted ("Räkna unika") but never stored.
+ */
+export function isParticipantIdHeader(header: string): boolean {
+  return PARTICIPANT_ID.test(normalizeHeader(header));
+}
+
+// Words in headers under which personal names commonly appear without saying "namn"
+// ("Konsult", "Ansvarig coach", "Leveransansvarig", "Kontaktperson").
 const PERSON_HINT =
-  /^(?:konsult|deltagare|anställd|medarbetare|person|kandidat|arbetstagare|employee|participant|handläggare)$/u;
+  /(?:konsult|deltagare|anställd|medarbetare|person|kandidat|arbetstagare|employee|participant|handläggare|ansvarig|coach|handledare|säljare)/u;
+// "Konsult_Id", "Coach id": the id next to a name column, not the name.
+const ID_SUFFIX = /(?:^|[\s_-])id$/u;
 
 function ratio(samples: string[], test: (s: string) => boolean): number {
   if (samples.length === 0) return 0;
@@ -259,7 +274,8 @@ function ratio(samples: string[], test: (s: string) => boolean): number {
  *   the header: "Anställnings-id" holding personnummer is pnr)
  * - email/phone/address: header keyword or >= 50 % of samples match (postal codes by
  *   value only when written like one, and never under an amount header such as "Belopp")
- * - name: header keyword, or a person-ish header ("Konsult") with name-like values
+ * - name: header keyword, or a header naming a person ("Konsult", "Ansvarig coach"; not
+ *   its "_id" column) with name-like values
  * - birthdate: header keyword only
  * Anställnings-id, GEN and other internal ids are not personal by default.
  */
@@ -296,8 +312,9 @@ export function detectPersonalColumn(header: string, samples: string[]): Persona
     return { kind: "address", confidence: Math.min(0.85, 0.35 + addressShare / 2) };
   }
 
-  if (PERSON_HINT.test(h)) {
-    const nameShare = ratio(values, (s) => PERSON_NAME_RE.test(s));
+  if (PERSON_HINT.test(h) && !idLike && !ID_SUFFIX.test(h)) {
+    // Exports pad names with double spaces ("Anna  Svensson").
+    const nameShare = ratio(values, (s) => PERSON_NAME_RE.test(s.replace(/\s+/gu, " ")));
     if (nameShare >= 0.5) return { kind: "name", confidence: Math.min(0.85, 0.35 + nameShare / 2) };
   }
 

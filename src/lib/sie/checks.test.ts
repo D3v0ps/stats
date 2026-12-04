@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeCp437, encodeCp437 } from "@/lib/core/cp437";
-import { buildChecks, normalizeOrgNr, resolveCompany } from "./checks";
+import { buildChecks, normalizeOrgNr, resolveCompany, resultPerMonth } from "./checks";
 import { decodeSie } from "./decode";
 import { toLedger } from "./ledger";
 import { parseSie } from "./parse";
@@ -73,9 +73,10 @@ describe.each(SIE_FIXTURES)("buildChecks(%s)", (name) => {
 });
 
 describe("buildChecks warnings on fixtures", () => {
+  const projects = /#PSALDO-rader? för dimension 6 \(Projekt\) togs inte med; bara kostnadsställen/;
   it.each([
-    ["mbab_2026_psaldo.se", [/#PSALDO-rader med flera objekt/]],
-    ["mbab_2026_cumulative.se", [/flera objekt/, /ackumulerade saldon/]],
+    ["mbab_2026_psaldo.se", [/#PSALDO-rader med flera objekt/, projects]],
+    ["mbab_2026_cumulative.se", [/flera objekt/, projects, /ackumulerade saldon/]],
     [
       "mbr_2026_trans_only.se",
       [
@@ -85,10 +86,10 @@ describe("buildChecks warnings on fixtures", () => {
     ],
     [
       "mbab_declared_pc8_but_1252.se",
-      [/anger #FORMAT PC8 men är kodad som Windows-1252/, /flera objekt/],
+      [/anger #FORMAT PC8 men är kodad som Windows-1252/, /flera objekt/, projects],
     ],
     ["mbr_broken_fy.se", []],
-    ["unknown_org.se", [/556677-8890 hör inte till något av bolagen/, /flera objekt/]],
+    ["unknown_org.se", [/556677-8890 hör inte till något av bolagen/, /flera objekt/, projects]],
   ])("%s", (name, patterns) => {
     const { warnings } = checksFor(readSieFixture(name));
     expect(warnings).toHaveLength(patterns.length);
@@ -331,5 +332,125 @@ describe("review fixes", () => {
       "1 #PSALDO-rad ligger utanför sitt räkenskapsår och togs inte med.",
     );
     expect(checks.resCheck.ok).toBe(true);
+  });
+});
+
+describe("closing accounts", () => {
+  // 2025 is closed: 8999 Årets resultat books the year's result (+400) back in December.
+  const closedYear = [
+    "#FORMAT PC8",
+    "#SIETYP 4",
+    "#ORGNR 556959-9318",
+    "#RAR 0 20260101 20261231",
+    "#RAR -1 20250101 20251231",
+    '#DIM 1 "Kostnadsställe"',
+    '#OBJEKT 1 "8" "Gemensamt"',
+    '#KONTO 3041 "Försäljning"',
+    '#KONTO 7010 "Löner"',
+    '#KONTO 8999 "Årets resultat"',
+    "#RES 0 3041 -100.00",
+    "#RES -1 3041 -1000.00",
+    "#RES -1 7010 600.00",
+    "#RES -1 8999 400.00",
+    "#PSALDO 0 202601 3041 {} -100.00",
+    "#PSALDO -1 202511 3041 {} -1000.00",
+    "#PSALDO -1 202512 7010 {} 600.00",
+    "#PSALDO -1 202512 8999 {} 400.00",
+    '#PSALDO -1 202512 8999 {1 "8"} 400.00',
+  ];
+
+  it("leaves 8990–8999 out of the result but keeps them as ledger rows", () => {
+    const decoded = decodeSie(encodeCp437(closedYear.join("\r\n")));
+    const sie = parseSie(decoded.text);
+    const ledger = toLedger(sie, "MBAB");
+    const checks = buildChecks({ sie, decoded, ledger });
+    expect(ledger.rows.filter((r) => r.account === 8999)).toHaveLength(2);
+    expect(checks.resultPerMonth).toEqual([{ month: "2026-01", result: 100 }]);
+    expect(checks.resCheck.ok).toBe(true);
+    // The closed year's result is the real one (400), not zero.
+    expect(resultPerMonth(ledger.rows, -1)).toEqual([
+      { month: "2025-11", result: 1000 },
+      { month: "2025-12", result: -600 },
+    ]);
+    expect(checks.warnings).toEqual([
+      "Årets resultat (konto 8999) för 2025 är bokslutsposten och räknas inte i resultatet.",
+    ]);
+  });
+
+  it("names every closing account of a year", () => {
+    const checks = checksForText(
+      [
+        ...closedYear,
+        '#KONTO 8990 "Resultat"',
+        "#RES 0 8990 50.00",
+        "#PSALDO 0 202601 8990 {} 50.00",
+      ].join("\r\n"),
+    );
+    expect(checks.resultPerMonth).toEqual([{ month: "2026-01", result: 100 }]);
+    expect(checks.warnings).toEqual([
+      "Bokslutsposterna på konto 8990 för 2026 räknas inte i resultatet.",
+      "Årets resultat (konto 8999) för 2025 är bokslutsposten och räknas inte i resultatet.",
+    ]);
+  });
+});
+
+describe("export range and names", () => {
+  const base = [
+    "#FORMAT PC8",
+    "#SIETYP 4",
+    "#ORGNR 556959-9318",
+    "#RAR 0 20260101 20261231",
+    '#KONTO 3041 "Försäljning"',
+    "#RES 0 3041 -100.00",
+    "#PSALDO 0 202610 3041 {} -100.00",
+  ];
+
+  it("names ended months the export range left out", () => {
+    const one = checksForText([...base, "#GEN 20261204", "#OMFATTN 20261031"].join("\r\n"));
+    expect(one.warnings).toEqual([
+      "November 2026 saknas i filen (saldon t.o.m. 31 okt 2026) – exportera om när november är bokförd.",
+    ]);
+    const two = checksForText([...base, "#GEN 20270115", "#OMFATTN 20261031"].join("\r\n"));
+    expect(two.warnings).toEqual([
+      "November 2026 och december 2026 saknas i filen (saldon t.o.m. 31 okt 2026) – exportera om när de månaderna är bokförda.",
+    ]);
+  });
+
+  it("says nothing when the export runs to the last ended month", () => {
+    for (const range of [
+      ["#GEN 20261105", "#OMFATTN 20261031"],
+      ["#GEN 20261204", "#OMFATTN 20261130"],
+      ["#GEN 20261204"],
+    ]) {
+      expect(checksForText([...base, ...range].join("\r\n")).warnings, range.join(" ")).toEqual([]);
+    }
+  });
+
+  it("gives accounts without #KONTO their BAS name instead of a warning", () => {
+    const checks = checksForText(
+      [...base, "#GEN 20261105", "#RES 0 8980 86.00", "#PSALDO 0 202610 8980 {} 86.00"].join(
+        "\r\n",
+      ),
+    );
+    expect(checks.warnings).toEqual([]);
+    const unknown = checksForText(
+      [...base, "#GEN 20261105", "#RES 0 6993 5.00", "#PSALDO 0 202610 6993 {} 5.00"].join("\r\n"),
+    );
+    expect(unknown.warnings).toEqual(["Kontonamn saknas (#KONTO) för: 6993."]);
+  });
+
+  it("names the dimensions whose #PSALDO rows are left out", () => {
+    const checks = checksForText(
+      [
+        ...base,
+        "#GEN 20261105",
+        '#DIM 6 "Projekt"',
+        '#PSALDO 0 202610 3041 {6 "P1"} -60.00',
+        '#PSALDO 0 202610 3041 {6 "P2"} -40.00',
+      ].join("\r\n"),
+    );
+    expect(checks.warnings).toEqual([
+      "2 #PSALDO-rader för dimension 6 (Projekt) togs inte med; bara kostnadsställen läses och totalerna påverkas inte.",
+    ]);
   });
 });

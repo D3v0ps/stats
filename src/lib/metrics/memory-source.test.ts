@@ -136,19 +136,43 @@ describe("MemoryMetricDataSource.distinct", () => {
 });
 
 describe("MemoryMetricDataSource.coverage", () => {
-  it("covers months where the metric's dataset has a current slice, also without rows", async () => {
+  it("covers months where the current upload carries the metric, also without rows", async () => {
     const src = makeSource({
-      facts: [fact("u1", "pass", "MBAB", "2026-08", 3)],
+      facts: [
+        fact("u1", "pass", "MBAB", "2026-07", 3, { konsult: ID.anna }),
+        fact("u1", "timmar", "MBAB", "2026-08", 8, { konsult: ID.anna }),
+      ],
       slices: [{ uploadId: "u2", datasetKey: "ip_timmar", company: "MBR", month: "2026-09" }],
+      totals: { u2: ["timmar"] },
     });
-    expect(await src.coverage(["timmar", "konsulter", "faktor", "sjuktimmar"], scope())).toEqual({
-      timmar: ["2026-08", "2026-09"],
-      konsulter: ["2026-08", "2026-09"],
+    expect(
+      await src.coverage(["timmar", "pass", "konsulter", "faktor", "sjuktimmar"], scope()),
+    ).toEqual({
+      timmar: ["2026-07", "2026-08", "2026-09"],
+      pass: ["2026-07", "2026-08"],
+      // Only months whose base facts carry konsult.
+      konsulter: ["2026-08"],
       faktor: [],
       sjuktimmar: [],
     });
     expect(await src.coverage(["timmar"], scope({ companies: ["MBAB"] }))).toEqual({
+      timmar: ["2026-07", "2026-08"],
+    });
+  });
+
+  it("follows the winning upload of each slice", async () => {
+    const src = makeSource({
+      facts: [
+        fact("ip", "timmar", "MBAB", "2026-08", 8, { konsult: ID.anna }),
+        fact("ip", "pass", "MBAB", "2026-08", 1, { konsult: ID.anna }),
+        fact("t2", "timmar", "MBAB", "2026-08", 9, { kund: ID.ikea }),
+      ],
+      current: ["ip", "t2"],
+    });
+    expect(await src.coverage(["timmar", "pass", "konsulter"], scope())).toEqual({
       timmar: ["2026-08"],
+      pass: [],
+      konsulter: [],
     });
   });
 

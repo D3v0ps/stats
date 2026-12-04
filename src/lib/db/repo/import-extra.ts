@@ -1,6 +1,8 @@
 // Repo helpers for the upload flow that the core repo does not have: finding a
-// file that is already published, and creating a new metric from the mapping view.
-import type { MetricKind, Unit } from "@/lib/contracts/domain";
+// file that is already published, the published totals the review's month guard
+// compares with, and creating a new metric from the mapping view.
+import type { CompanyCode, MetricKind, Scenario, Unit } from "@/lib/contracts/domain";
+import { SupabaseMetricDataSource } from "./metrics";
 import { unwrap, type DbClient } from "./shared";
 
 export interface PublishedFile {
@@ -38,6 +40,32 @@ export async function findPublishedFiles(
     templateVersion: u.template_version,
     publishedAt: u.published_at ?? "",
   }));
+}
+
+/**
+ * Current published totals per metric and month, summed over the given companies (current
+ * facts only, through metric_monthly). The review compares a file's months with them before
+ * it stages anything.
+ */
+export async function publishedMonthTotals(
+  db: DbClient,
+  scope: {
+    metricKeys: string[];
+    companies: CompanyCode[];
+    scenario: Scenario;
+    from: string;
+    to: string;
+  },
+): Promise<{ metricKey: string; month: string; value: number }[]> {
+  const rows = await new SupabaseMetricDataSource(db).monthly(scope.metricKeys, {
+    companies: scope.companies,
+    scenario: scope.scenario,
+    from: scope.from,
+    to: scope.to,
+    groupBy: [],
+    filters: [],
+  });
+  return rows.map((r) => ({ metricKey: r.metricKey, month: r.month, value: r.value }));
 }
 
 /**

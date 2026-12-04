@@ -137,6 +137,7 @@ describe("personnummer never leave ingestSie", () => {
       '#OBJEKT 1 "100" "Bemanning (ansvarig 850101-1234)"',
       "#RES 0 3041 -100.00",
       "#PSALDO 0 202601 3041 {} -100.00",
+      '#PSALDO 0 202601 3041 {1 "100"} -100.00',
     ]);
     expect(r.ledger?.accounts.find((a) => a.account === 7210)?.name).toBe("Lön ÅÅMMDD-XXXX");
     expect(r.ledger?.objects).toEqual([

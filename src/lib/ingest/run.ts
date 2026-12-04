@@ -15,14 +15,21 @@ import {
   type SkippedRow,
   type UploadChoices,
 } from "@/lib/contracts";
+import { formatNumber } from "@/lib/core/format-sv";
+import { formatMonthShort } from "@/lib/core/month";
 import { canonicalJson, sha256Hex } from "@/lib/core/hash";
 import { redactPersonnummer } from "@/lib/core/pnr";
-import { aggregateTable, roundSum } from "./aggregate";
+import { aggregateTable, roundSum, type AggregateResult } from "./aggregate";
 import { buildCases } from "./cases";
-import { detectTable, detectTableWithHeaderRow, pickSheet } from "./header-detect";
+import {
+  SUM_MISMATCH_PREFIX,
+  detectTable,
+  detectTableWithHeaderRow,
+  pickSheet,
+} from "./header-detect";
 import { applySteps, type AliasTables } from "./pipeline";
-import { diffSignature, headerSignature } from "./recognize";
-import { fromDetected, type WorkingTable } from "./working";
+import { dateMonths, diffSignature, headerSignature } from "./recognize";
+import { columnValues, fromDetected, type WorkingTable } from "./working";
 
 /** The file can't be ingested with this template (no sheet, missing choice, wrong kind). */
 export class IngestError extends Error {
@@ -39,6 +46,11 @@ export interface RunContext {
    */
   headerRow?: number;
   /**
+   * The sheet recognition chose for this upload, read exactly instead of the template's sheet
+   * hint (a template saved on "2026" reads "2027" once recognition follows the year).
+   */
+  sheetName?: string;
+  /**
    * Account group key -> sign (revenue -1), from the account groups in settings. Budget
    * templates with budgetSign "positive" need it to store budget_belopp in SIE sign.
    */
@@ -49,6 +61,8 @@ export interface RunContext {
 
 export interface LoadOptions {
   sheetHint?: string;
+  /** Exact sheet name; wins over sheetHint and fails when the sheet is missing. */
+  sheetName?: string;
   expectedHeaders?: string[];
   headerRow?: number;
 }
@@ -61,8 +75,17 @@ export interface LoadedTable {
 
 /** Pick the sheet, detect the table and build the working table (shared with the mapping UI). */
 export function loadTable(workbook: RawWorkbook, opts: LoadOptions = {}): LoadedTable {
-  const sheet = pickSheet(workbook, opts.sheetHint);
-  if (!sheet) throw new IngestError("Filen innehåller inget kalkylblad.");
+  const sheet =
+    opts.sheetName !== undefined
+      ? workbook.sheets.find((s) => s.name === opts.sheetName)
+      : pickSheet(workbook, opts.sheetHint);
+  if (!sheet) {
+    throw new IngestError(
+      opts.sheetName !== undefined
+        ? `Bladet ”${opts.sheetName}” finns inte i filen.`
+        : "Filen innehåller inget kalkylblad.",
+    );
+  }
   const table =
     opts.headerRow !== undefined
       ? detectTableWithHeaderRow(sheet, opts.headerRow)
@@ -166,6 +189,7 @@ export async function runTemplate(
   const pickedHeaderRow = ctx.headerRow ?? config.headerRow;
   const { table, working } = loadTable(workbook, {
     sheetHint: template.sheetHint,
+    ...(ctx.sheetName !== undefined ? { sheetName: ctx.sheetName } : {}),
     expectedHeaders: template.headerSignature,
     headerRow: pickedHeaderRow,
   });
@@ -177,12 +201,13 @@ export async function runTemplate(
   let rowsUsed: number;
   let totals: MetricTotal[];
   let scenario: IngestResult["scenario"];
+  let lost: AggregateResult["lost"] = [];
   if (config.kind === "table") {
     const r = aggregateTable(stepped.table, config, choices, {
       accountGroupSigns: ctx.accountGroupSigns,
       accountGroupNames: ctx.accountGroupNames,
     });
-    ({ facts, issues, skipped, rowsUsed } = r);
+    ({ facts, issues, skipped, rowsUsed, lost } = r);
     totals = sumTotals(facts);
     scenario = config.scenario ?? "utfall";
   } else {
@@ -216,8 +241,37 @@ export async function runTemplate(
       warnings.push(`Kolumnerna skiljer sig från mallen (${parts.join("; ")}).`);
     }
   }
+  // A template that books the whole file to the chosen month, on a file whose dates run
+  // over several months (a cumulative export), books them all to that one month.
+  if (config.kind === "table" && config.period.kind === "per_upload") {
+    for (const c of config.columns) {
+      if (c.type !== "date" || !stepped.table.columns.includes(c.column)) continue;
+      const months = dateMonths(columnValues(stepped.table, c.column)).filter(
+        (m) => m.share >= 0.1,
+      );
+      if (months.length < 2) continue;
+      const span = `${formatMonthShort(months[0]!.month)} – ${formatMonthShort(months[months.length - 1]!.month)}`;
+      const chosen = choices.month ? formatMonthShort(choices.month) : "den valda månaden";
+      warnings.push(
+        `Kolumnen ”${c.column}” har datum i flera månader (${span}), men hela filen bokförs på ${chosen}. Kontrollera att filen bara gäller en månad.`,
+      );
+      break;
+    }
+  }
   for (const [dim, values] of Object.entries(stepped.unknownLookups)) {
     warnings.push(`Okända värden för ${dim}: ${listPreview(values)}.`);
+  }
+  const lostRows = lost.reduce((n, l) => n + l.rows, 0);
+  if (lostRows > 0) {
+    const details = lost.map((l) => `${l.detail} (${formatNumber(l.rows)})`);
+    warnings.push(
+      `${formatNumber(lostRows)} ${lostRows === 1 ? "rad" : "rader"} med siffror kunde inte läsas: ${listPreview(details)}.`,
+    );
+  }
+  for (const s of table.skipped) {
+    if (s.reason !== "sum_row" || !s.detail?.startsWith(SUM_MISMATCH_PREFIX)) continue;
+    const columns = s.detail.slice(SUM_MISMATCH_PREFIX.length);
+    warnings.push(`Delsumman på rad ${s.sourceRow} avviker från raderna ovanför för ${columns}.`);
   }
   if (facts.length === 0) warnings.push("Inga värden kunde läsas från filen.");
 

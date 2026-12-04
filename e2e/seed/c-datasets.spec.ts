@@ -100,8 +100,8 @@ test("Fortnox kundförsäljning: mapped by hand, one new customer", async ({ pag
   await chooseDataset(page, "fx_kundforsaljning");
   await expect(metricOf(page, "belopp exkl. moms")).toHaveValue("fakturerat_kund");
   await expect(usageOf(page, "fakturadatum")).toHaveValue("period");
-  // Every amount column and the customer number are suggested too; only the amount before VAT
-  // and the customer name are wanted.
+  // Only the amount before VAT and the customer name are wanted; the suggestions already leave
+  // out the customer number, the VAT and the total.
   await ignoreColumns(page, ["kundnr", "moms", "totalt"]);
   await filterRows(page, "fakturanr", "equals", "summa");
   await replacePostnord(page);
@@ -191,12 +191,12 @@ test("Intelliplan frånvaro: a changed timmar report mapped as a new report type
   await expect(drift).toContainText(`liknar rapporten ”${TIMMAR_TEMPLATE}”`);
   await drift.getByTestId("map-as-new-button").click();
 
-  // A report type of its own, not an update of the timmar template: the dataset is chosen
-  // afresh, and the review below names the new template.
+  // A report type of its own, not an update of the timmar template: the dataset is picked
+  // afresh from the absence headers, and the review below names the new template.
   await expect(page.getByRole("heading", { level: 2, name: "Mappa rapporten" })).toBeVisible();
   await expect(page.getByTestId("mapping-view")).toBeVisible(SLOW);
   await expect(page.getByTestId("dataset-select")).toBeEnabled();
-  await expect(page.getByTestId("dataset-select")).toHaveValue("");
+  await expect(page.getByTestId("dataset-select")).toHaveValue("ip_franvaro");
   await chooseDataset(page, "ip_franvaro");
   await expect(page.getByTestId("template-name")).toHaveValue("Intelliplan – frånvaro");
   await expect(page.getByTestId("removed-row").filter({ hasText: "Konsult" })).toContainText(
