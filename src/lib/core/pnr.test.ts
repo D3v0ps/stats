@@ -249,6 +249,40 @@ describe("detectPersonalColumn", () => {
     expect(detectPersonalColumn("Konsult", ["1001", "1002"]).kind).toBeNull();
   });
 
+  it("reads names padded with double spaces as names", () => {
+    expect(detectPersonalColumn("Konsult", ["Anna  Svensson", "Bo   Ek", "Karin Öberg"]).kind).toBe(
+      "name",
+    );
+  });
+
+  it.each([
+    "Leveransansvarig",
+    "Ansvarig coach",
+    "Handledare",
+    "Säljare",
+    "Kontaktperson",
+    "Kundansvarig",
+  ])("detects names under %j by values", (header) => {
+    expect(detectPersonalColumn(header, ["Anna Svensson", "Bo  Ek", "Karin Öberg"]).kind).toBe(
+      "name",
+    );
+  });
+
+  it.each(["Konsult_Id", "Leveransansvarig_Id", "Coach id", "Konsult-id"])(
+    "leaves the id column %j next to a name column alone",
+    (header) => {
+      expect(detectPersonalColumn(header, ["1001", "1002", "1003"]).kind).toBeNull();
+    },
+  );
+
+  it("needs name-like values under a person word, not just the word", () => {
+    expect(detectPersonalColumn("Ansvarig enhet", ["Ekonomi", "Lager", "Kundtjänst"]).kind).toBe(
+      null,
+    );
+    expect(detectPersonalColumn("Konsultkostnad", ["12 500", "8 000"]).kind).toBeNull();
+    expect(detectPersonalColumn("Fakturerade deltagare", ["12", "8"]).kind).toBeNull();
+  });
+
   it("returns null for ordinary business columns", () => {
     expect(detectPersonalColumn("Timmar", ["8,5", "7"]).kind).toBeNull();
     expect(detectPersonalColumn("Verksamhet", ["KROM", "ROM2"]).kind).toBeNull();

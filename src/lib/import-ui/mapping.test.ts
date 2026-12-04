@@ -309,6 +309,43 @@ describe("validation", () => {
     );
   });
 
+  it("blocks names for a personal dimension when the file has the id next to them", () => {
+    const sources = [
+      src("konsult_id"),
+      src("konsult", { header: "Konsult", personal: true }),
+      src("datum", { inferredType: "date" }),
+      src("sjuktimmar", { inferredType: "hours" }),
+    ];
+    const base = initialMapping(sources, [], {
+      datasetKey: "ip_franvaro",
+      templateName: "Sjuk",
+      catalog: SEED_CATALOG,
+    });
+    let s = setField(base, "datum", { usage: "period", type: "date" });
+    s = setField(s, "sjuktimmar", { usage: "measure", type: "hours", metricKey: "sjuktimmar" });
+    const names = setField(setKeep(s, "konsult", true), "konsult", {
+      usage: "dimension",
+      dimensionKey: "konsult",
+    });
+    expect(messages(names)).toContain("Använd ”KONSULT_ID” för konsult, inte namnen i ”Konsult”.");
+    const ids = setField(s, "konsult_id", { usage: "dimension", dimensionKey: "konsult" });
+    expect(hasBlockingProblems(validateMapping(ids, SEED_CATALOG))).toBe(false);
+    // Without an id column next to them the names are only advised against elsewhere.
+    const alone = initialMapping(sources.slice(1), [], {
+      datasetKey: "ip_franvaro",
+      templateName: "Sjuk",
+      catalog: SEED_CATALOG,
+    });
+    expect(
+      messages(
+        setField(setKeep(alone, "konsult", true), "konsult", {
+          usage: "dimension",
+          dimensionKey: "konsult",
+        }),
+      ).some((m) => m.startsWith("Använd")),
+    ).toBe(false);
+  });
+
   it("advises on kept personal columns", () => {
     let s = setKeep(timmar(), "namn", true);
     s = setField(s, "namn", { usage: "dimension", dimensionKey: "verksamhet" });

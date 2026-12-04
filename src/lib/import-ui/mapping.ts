@@ -433,9 +433,19 @@ export function validateMapping(state: MappingState, catalog: MappingCatalog): M
       usedDims.set(f.dimensionKey, column);
       const personalDim =
         catalog.dimensions.find((d) => d.key === f.dimensionKey)?.personal ?? false;
-      if (sourceOfOutput(state, column)?.personal && !personalDim) {
+      const source = sourceOfOutput(state, column);
+      if (source?.personal && !personalDim) {
         advise(
           `Kolumnen ”${column}” ser ut att innehålla personuppgifter men grupperas på ${dimLabel(f.dimensionKey)}.`,
+        );
+      }
+      // Names would be stored as values; the export's id column identifies the person as well.
+      const idColumn = source?.personal
+        ? state.sources.find((s) => isIdSibling(source.name, s.name))
+        : undefined;
+      if (personalDim && source && idColumn) {
+        block(
+          `Använd ”${idColumn.header}” för ${dimLabel(f.dimensionKey).toLocaleLowerCase("sv")}, inte namnen i ”${source.header}”.`,
         );
       }
     }
@@ -537,6 +547,11 @@ export function validateMapping(state: MappingState, catalog: MappingCatalog): M
     }
   }
   return problems;
+}
+
+/** "konsult_id" (or "konsult id", "konsult-id") next to "konsult". */
+function isIdSibling(name: string, other: string): boolean {
+  return other.startsWith(name) && /^[\s_-]?id$/u.test(other.slice(name.length));
 }
 
 /** Columns that steps create from `column` (directly or through other created columns). */
