@@ -72,16 +72,20 @@ Use built-ins only (`gen_random_uuid()`, `sha256()`); no pgcrypto.
 - `account_group_ranges(id identity pk, group_key references account_groups, from_account int, to_account int, check from<=to)`
 - `settings(key text pk, value jsonb, updated_at)` – e.g. `deviation_threshold_pct` (25), `min_engine_version` (1).
 
-Seed (migration) mirrors `src/lib/contracts/catalog.ts` exactly (datasets, dimensions,
-dataset_dimensions, metrics, account groups) plus the two companies, the `verksamhet`
-values (ROM2, KROM, KVL, Karriärvägledning, Stöd och matchning, Bemanning) and one
+Seed (migrations 0009 and 0012) mirrors `src/lib/contracts/catalog.ts` exactly (datasets,
+dimensions, dataset_dimensions, metrics, account groups) plus the two companies, the
+`verksamhet` values (ROM2, KROM, KVL, Karriärvägledning, Stöd och matchning, Bemanning) and one
 `kontogrupp` value per account group (code = group key, label = group name).
-`supabase/tests/seed.test.ts` compares every field.
+`supabase/tests/seed.test.ts` compares every field. Later seed migrations change a seeded
+value only while it still has its seeded value, so edits made in Inställningar survive.
 
 Leaf account groups are the groups whose ranges do not strictly contain another group's
 ranges: `intakter`, `varor_ul`, `ovriga_externa`, `personal`, `avskrivningar`,
-`ovriga_rorelse` (7900–7999), `finansiella`, `bokslut_skatt`. `kostnader` (4000–7999) and
-`resultat` (3000–8999) are sums of leaves.
+`ovriga_rorelse` (7900–7999), `finansiella`, `bokslut_skatt` (8800–8989). `kostnader`
+(4000–7999) and `resultat` (3000–8989) are sums of leaves. The closing accounts 8990 Resultat
+and 8999 Årets resultat belong to no group: 8999 carries the negative of a closed year's
+result, so counting it would zero that year. Ledger rows keep them, so the SIE review still
+reconciles every account with #RES.
 
 ### Imports
 

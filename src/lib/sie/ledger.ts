@@ -11,6 +11,7 @@ import { containsPersonnummer, isPersonalDimension } from "./pii";
 
 export const RESULT_ACCOUNT_MIN = 3000;
 export const RESULT_ACCOUNT_MAX = 8999;
+export const CLOSING_ACCOUNT_MIN = 8990;
 
 /** Fiscal years that become ledger rows: the file's own year and the one before it. */
 export const LEDGER_YEARS = [
@@ -73,6 +74,15 @@ export interface LedgerResult {
 
 export function isResultAccount(account: number): boolean {
   return account >= RESULT_ACCOUNT_MIN && account <= RESULT_ACCOUNT_MAX;
+}
+
+/**
+ * BAS 8990 Resultat and 8999 Årets resultat close the year: they carry the negative of the
+ * year's result, so the result (3000–8989) leaves them out. Ledger rows keep them, so the
+ * monthly amounts still reconcile with #RES.
+ */
+export function isClosingAccount(account: number): boolean {
+  return account >= CLOSING_ACCOUNT_MIN && account <= RESULT_ACCOUNT_MAX;
 }
 
 export function toOre(amount: number): number {

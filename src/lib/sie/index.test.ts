@@ -264,4 +264,32 @@ describe("ingestSie specifics", () => {
       { sourceRow: 6, column: "#RES", value: "x", message: "Ogiltigt belopp", severity: "warning" },
     ]);
   });
+
+  it("stages the closing account 8999 but leaves it out of the result totals", async () => {
+    const text = [
+      "#FORMAT PC8",
+      "#SIETYP 4",
+      "#ORGNR 556959-9318",
+      "#RAR 0 20260101 20261231",
+      "#RAR -1 20250101 20251231",
+      '#KONTO 3041 "Försäljning"',
+      '#KONTO 8999 "Årets resultat"',
+      "#RES 0 3041 -15.00",
+      "#RES -1 3041 -20.00",
+      "#RES -1 8999 20.00",
+      "#PSALDO 0 202601 3041 {} -15.00",
+      "#PSALDO -1 202512 3041 {} -20.00",
+      "#PSALDO -1 202512 8999 {} 20.00",
+    ].join("\r\n");
+    const r = await ingestSie(encodeCp437(text), "x.se");
+    expect(r.ledger?.rows.map((x) => [x.month, x.account, x.amount])).toEqual([
+      ["2026-01", 3041, -15],
+      ["2025-12", 3041, -20],
+      ["2025-12", 8999, 20],
+    ]);
+    expect(r.totals.map((t) => [t.month, t.value])).toEqual([
+      ["2025-12", 20],
+      ["2026-01", 15],
+    ]);
+  });
 });

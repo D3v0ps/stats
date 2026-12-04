@@ -10,18 +10,25 @@ import {
   type MetricTotal,
   type ParseIssue,
 } from "@/lib/contracts";
-import { buildChecks, resolveCompany } from "./checks";
+import { buildChecks, countsInResult, resolveCompany } from "./checks";
 import { decodeSie } from "./decode";
 import { fromOre, isResultAccount, toLedger, toOre } from "./ledger";
 import { parseSie, type SieFile } from "./parse";
 import { containsPersonnummer, maskPersonnummer } from "./pii";
 import { sha256Hex } from "./sha256";
 
-export { buildChecks, normalizeOrgNr, resolveCompany } from "./checks";
+export {
+  buildChecks,
+  countsInResult,
+  normalizeOrgNr,
+  resolveCompany,
+  resultPerMonth,
+} from "./checks";
 export { decodeSie, type DecodedSie, type SieEncoding } from "./decode";
 export {
   countsInBalance,
   detectPsaldoMode,
+  isClosingAccount,
   isResultAccount,
   toLedger,
   type LedgerDiagnostics,
@@ -129,7 +136,7 @@ export async function ingestSie(
     const slice = slicePriority.get(key);
     if (!slice) slicePriority.set(key, { company: r.company, month: r.month, priority });
     else slice.priority = Math.max(slice.priority, priority);
-    if (r.dimNo === null) {
+    if (countsInResult(r)) {
       const t = resultOre.get(key) ?? { company: r.company, month: r.month, ore: 0 };
       t.ore -= toOre(r.amount);
       resultOre.set(key, t);

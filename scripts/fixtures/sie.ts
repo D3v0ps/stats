@@ -497,7 +497,9 @@ function aggregate(vouchers: Voucher[], year: FiscalYear): Aggregate {
   return agg;
 }
 
+/** Ledger rows cover 3000–8999; the result leaves out the closing accounts 8990–8999. */
 const isResult = (account: number) => account >= 3000 && account <= 8999;
+const isClosing = (account: number) => account >= 8990 && account <= 8999;
 const sortedNum = <T>(m: Map<number, T>) => [...m.entries()].sort(([a], [b]) => a - b);
 const sortedStr = <T>(m: Map<string, T>) =>
   [...m.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
@@ -686,11 +688,12 @@ function truthYear(spec: FixtureSpec, year: FiscalYear) {
   const ccResultOre = new Map<string, Map<string, number>>();
   for (const [account, byMonth] of sortedNum(agg)) {
     if (!isResult(account)) continue;
+    const inResult = !isClosing(account);
     for (const [month, bySeries] of sortedStr(byMonth)) {
       const total = bySeries.get("") ?? 0;
       if (total !== 0) {
         (accountMonth[account] ??= {})[month] = kr(total);
-        resultOre.set(month, (resultOre.get(month) ?? 0) - total);
+        if (inResult) resultOre.set(month, (resultOre.get(month) ?? 0) - total);
       }
       let dim1 = 0;
       for (const [series, ore] of sortedStr(bySeries)) {
@@ -701,6 +704,7 @@ function truthYear(spec: FixtureSpec, year: FiscalYear) {
         if (target) target[month] = kr(ore);
         if (dim === "1") {
           dim1 += ore;
+          if (!inResult) continue;
           const byMonthCc = ccResultOre.get(code) ?? new Map<string, number>();
           byMonthCc.set(month, (byMonthCc.get(month) ?? 0) - ore);
           ccResultOre.set(code, byMonthCc);

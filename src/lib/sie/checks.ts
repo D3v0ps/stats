@@ -5,7 +5,7 @@ import { COMPANIES, type CompanyCode, type LedgerRow, type SieChecks } from "@/l
 import { formatDateSv } from "@/lib/core/format-sv";
 import { dateToMonth, formatMonthLong } from "@/lib/core/month";
 import type { DecodedSie } from "./decode";
-import { fromOre, isResultAccount, toOre, type LedgerResult } from "./ledger";
+import { fromOre, isClosingAccount, isResultAccount, toOre, type LedgerResult } from "./ledger";
 import type { SieFile } from "./parse";
 import { containsPersonnummer, maskPersonnummer } from "./pii";
 
@@ -50,14 +50,53 @@ function joinSv(items: string[]): string {
 
 const YEAR_LABELS: Record<number, string> = { 0: "innevarande", [-1]: "föregående" };
 
-/** Σ öre of the totals rows per month (current year only). */
-function currentYearTotals(rows: LedgerRow[]): Map<string, number> {
+/** True for a totals row that counts in the result (3000–8989). */
+export function countsInResult(r: LedgerRow): boolean {
+  return r.dimNo === null && isResultAccount(r.account) && !isClosingAccount(r.account);
+}
+
+/** The result (revenue positive) per month of one fiscal year, oldest month first. */
+export function resultPerMonth(
+  rows: readonly LedgerRow[],
+  yearOffset: number,
+): { month: string; result: number }[] {
   const perMonth = new Map<string, number>();
   for (const r of rows) {
-    if (r.yearOffset !== 0 || r.dimNo !== null || !isResultAccount(r.account)) continue;
+    if (r.yearOffset !== yearOffset || !countsInResult(r)) continue;
     perMonth.set(r.month, (perMonth.get(r.month) ?? 0) + toOre(r.amount));
   }
-  return perMonth;
+  return [...perMonth.keys()]
+    .sort()
+    .map((month) => ({ month, result: fromOre(-(perMonth.get(month) ?? 0)) }));
+}
+
+/** "2025", or "2025/26" for a broken fiscal year. */
+function fiscalYearLabel(sie: SieFile, yearOffset: number): string {
+  const year = sie.rar.find((r) => r.yearNo === yearOffset);
+  if (!year) return `${YEAR_LABELS[yearOffset] ?? `år ${yearOffset}`} räkenskapsår`;
+  const start = year.start.slice(0, 4);
+  const end = year.end.slice(0, 4);
+  return start === end ? start : `${start}/${end.slice(2)}`;
+}
+
+/** Closing entries the result leaves out, one note per fiscal year that has them. */
+function closingNotes(sie: SieFile, rows: readonly LedgerRow[]): string[] {
+  const byYear = new Map<number, Set<number>>();
+  for (const r of rows) {
+    if (r.dimNo !== null || !isClosingAccount(r.account)) continue;
+    const accounts = byYear.get(r.yearOffset) ?? new Set<number>();
+    accounts.add(r.account);
+    byYear.set(r.yearOffset, accounts);
+  }
+  return [...byYear.entries()]
+    .sort(([a], [b]) => b - a)
+    .map(([yearOffset, set]) => {
+      const accounts = [...set].sort((a, b) => a - b);
+      const year = fiscalYearLabel(sie, yearOffset);
+      return accounts.length === 1 && accounts[0] === 8999
+        ? `Årets resultat (konto 8999) för ${year} är bokslutsposten och räknas inte i resultatet.`
+        : `Bokslutsposterna på konto ${joinSv(accounts.map(String))} för ${year} räknas inte i resultatet.`;
+    });
 }
 
 export function buildChecks({ sie, decoded, ledger }: BuildChecksInput): SieChecks {
@@ -161,17 +200,12 @@ export function buildChecks({ sie, decoded, ledger }: BuildChecksInput): SieChec
     );
   }
 
-  // Monthly result of the current year: −Σ totals of accounts 3000–8999.
-  const totals = currentYearTotals(ledger.rows);
-  const months = [...totals.keys()].sort();
-  const resultPerMonth = months.map((month) => ({
-    month,
-    result: fromOre(-(totals.get(month) ?? 0)),
-  }));
-  const resultYtd = fromOre(-months.reduce((acc, m) => acc + (totals.get(m) ?? 0), 0));
-  if (months.length === 0) {
-    warnings.push("Filen innehåller inga belopp på resultatkonton (3000–8999) för innevarande år.");
+  const currentResult = resultPerMonth(ledger.rows, 0);
+  const resultYtd = fromOre(currentResult.reduce((acc, m) => acc + toOre(m.result), 0));
+  if (currentResult.length === 0) {
+    warnings.push("Filen innehåller inga belopp på resultatkonton (3000–8989) för innevarande år.");
   }
+  warnings.push(...closingNotes(sie, ledger.rows));
   // Months from the export month on were not closed: their slices would replace
   // complete data with partial figures until the next export.
   if (sie.gen) {
@@ -248,7 +282,7 @@ export function buildChecks({ sie, decoded, ledger }: BuildChecksInput): SieChec
     declaredFormat:
       decoded.declaredFormat === null ? null : maskPersonnummer(decoded.declaredFormat),
     fiscalYears: sie.rar.map(({ yearNo, start, end }) => ({ yearNo, start, end })),
-    resultPerMonth,
+    resultPerMonth: currentResult,
     resultYtd,
     resCheck: { ok: mismatches.length === 0, mismatches },
     usedTransFallback: ledger.usedTransFallback,

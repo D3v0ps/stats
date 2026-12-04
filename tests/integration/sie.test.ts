@@ -26,7 +26,8 @@ interface SieTruth {
 }
 
 const ore = (x: number) => Math.round(x * 100);
-const isResultAccount = (account: number) => account >= 3000 && account <= 8999;
+/** Accounts in the result: 3000–8989 (the closing accounts 8990–8999 are left out). */
+const inResult = (account: number) => account >= 3000 && account <= 8989;
 
 /** key -> month -> öre, summing rows; zero cells dropped so "missing" equals 0. */
 function nested(entries: [string, string, number][]): Record<string, Record<string, number>> {
@@ -114,7 +115,7 @@ describe("SIE fixtures through ingestSie equal the truth", () => {
 
       it(`year ${offset}: result per month from the ledger rows`, async () => {
         const totals = rowsOf(await ingest(), yearOffset).filter(
-          (row) => row.dimNo === null && isResultAccount(row.account),
+          (row) => row.dimNo === null && inResult(row.account),
         );
         const result = nested(totals.map((row) => ["r", row.month, -row.amount]));
         expect(result.r ?? {}).toEqual(monthsOf(year.resultPerMonth));
@@ -129,7 +130,7 @@ describe("SIE fixtures through ingestSie equal the truth", () => {
 
       it(`year ${offset}: result per kostnadsställe per month`, async () => {
         const objects = rowsOf(await ingest(), yearOffset).filter(
-          (row) => row.dimNo === 1 && isResultAccount(row.account),
+          (row) => row.dimNo === 1 && inResult(row.account),
         );
         expect(
           nested(objects.map((row) => [row.objectCode ?? "", row.month, -row.amount])),

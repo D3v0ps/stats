@@ -129,13 +129,15 @@ export const CATALOG_ACCOUNT_GROUPS: CatalogAccountGroup[] = [
   },
   { key: "kostnader", name: "Rörelsens kostnader", sign: 1, ranges: [{ from: 4000, to: 7999 }] },
   { key: "finansiella", name: "Finansiella poster", sign: -1, ranges: [{ from: 8000, to: 8799 }] },
+  // 8990–8999 close the year (8999 Årets resultat moves the year's result to equity);
+  // counting them would zero every closed year's result.
   {
     key: "bokslut_skatt",
     name: "Bokslutsdispositioner och skatt",
     sign: -1,
-    ranges: [{ from: 8800, to: 8999 }],
+    ranges: [{ from: 8800, to: 8989 }],
   },
-  { key: "resultat", name: "Resultat", sign: -1, ranges: [{ from: 3000, to: 8999 }] },
+  { key: "resultat", name: "Resultat", sign: -1, ranges: [{ from: 3000, to: 8989 }] },
 ];
 
 export const CATALOG_METRICS: CatalogMetric[] = [
@@ -438,7 +440,7 @@ export const CATALOG_METRICS: CatalogMetric[] = [
     datasetKey: "fx_bokforing",
     higherIsBetter: true,
     decimals: 0,
-    description: "Periodens resultat, konto 3000–8999.",
+    description: "Periodens resultat, konto 3000–8989 (utan bokslutets årets resultat 8990–8999).",
     headlineSubject: "RESULTATET",
     accountGroupKey: "resultat",
   },

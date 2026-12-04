@@ -70,7 +70,7 @@ export interface SieChecks {
   /** #FORMAT value as written in the file. */
   declaredFormat: string | null;
   fiscalYears: { yearNo: number; start: string; end: string }[];
-  /** Result (= −Σ accounts 3000–8999) per month of the current fiscal year. */
+  /** Result (= −Σ accounts 3000–8989, closing accounts left out) per month of the current fiscal year. */
   resultPerMonth: { month: string; result: number }[];
   resultYtd: number;
   /** Σ12 months of #PSALDO per account vs #RES 0. */
