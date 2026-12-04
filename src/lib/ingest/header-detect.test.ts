@@ -324,6 +324,24 @@ describe("pickSheet", () => {
     expect(pickSheet({ ...wb, sheets: [rawSheet([], { name: "E" })] })?.name).toBe("E");
     expect(pickSheet({ ...wb, sheets: [] })).toBeNull();
   });
+
+  it("prefers the newest year sheet without a hint or with a year as hint", () => {
+    const years: RawWorkbook = {
+      ...wb,
+      sheets: [
+        rawSheet([["a"]], { name: "2025" }),
+        rawSheet([["b"]], { name: "2026 " }),
+        rawSheet([["c"]], { name: "Nyförsäljning" }),
+        rawSheet([["d"]], { name: "2028", hidden: true }),
+        rawSheet([], { name: "2029" }),
+        rawSheet([["e"]], { name: "2027" }),
+      ],
+    };
+    expect(pickSheet(years)?.name).toBe("2027");
+    expect(pickSheet(years, "2026 ")?.name).toBe("2027");
+    expect(pickSheet(years, "Nyförsäljning")?.name).toBe("Nyförsäljning");
+    expect(pickSheet(wb, "2026")?.name).toBe("Data");
+  });
 });
 
 describe("detectTable – footers only where footers belong", () => {

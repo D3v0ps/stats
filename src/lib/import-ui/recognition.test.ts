@@ -341,6 +341,20 @@ describe("planJobs", () => {
     expect(jobs).toMatchObject([{ kind: "known", template: { id: "timmar" } }]);
   });
 
+  it("follows a template saved on a year sheet to the newest year sheet", () => {
+    // pickSheet gives "2027" both by default and for the hint "2026 ".
+    const sig = ["kund", "år/månad", "timmar"];
+    const jobs = planJobs({
+      defaultSheet: "2027",
+      sheetForHint: { "2026 ": "2027" },
+      signatures: { "2027": ["kund", "år/månad", "timmar", "kolumn j"], "2026 ": sig },
+      sheetOrder: ["2026 ", "2027"],
+      templates: [t("year", sig, { sheetHint: "2026 " })],
+    });
+    // The earlier year's sheet has the same layout but is last year's data, not a sibling.
+    expect(jobs.map((j) => [j.kind, j.sheetName])).toEqual([["known", "2027"]]);
+  });
+
   it("matches a template with a hand-picked header row on the sheet read at that row", () => {
     const own = ["konto", "belopp"];
     const templates = [

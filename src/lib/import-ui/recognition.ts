@@ -13,6 +13,7 @@
 // its company (a budget workbook with one sheet per company).
 import type { CompanyCode, CompanySource, SignatureDiff } from "@/lib/contracts";
 import { normalizeHeader } from "@/lib/core/normalize";
+import { isYearSheetName } from "@/lib/ingest/header-detect";
 import {
   diffSignature,
   matchTemplates,
@@ -192,13 +193,14 @@ function sheetOf(t: RecognitionTemplate, input: RecognitionInput): string {
 /**
  * The sheet a template's hint really names. pickSheet falls back to the default
  * sheet when no sheet has the hinted name; such a fallback is not the template's
- * own sheet.
+ * own sheet, unless both are year sheets (a year hint follows the newest year).
  */
 function ownSheet(t: RecognitionTemplate, input: RecognitionInput): string | null {
   if (t.kind === "sie" || !t.sheetHint) return null;
   const sheet = input.sheetForHint[t.sheetHint];
   if (sheet === undefined) return null;
   if (sheet !== input.defaultSheet) return sheet;
+  if (isYearSheetName(sheet) && isYearSheetName(t.sheetHint)) return sheet;
   return normalizeHeader(sheet) === normalizeHeader(t.sheetHint) ? sheet : null;
 }
 
@@ -277,12 +279,15 @@ export function planJobs(input: RecognitionInput): Job[] {
     }
   }
 
-  // Sibling sheets: same layout as a handled sheet, but no template of their own.
+  // Sibling sheets: same layout as a handled sheet, but no template of their own. Next to
+  // the newest year sheet, the other year sheets are earlier years, not siblings.
   const covered = new Set(jobs.map((j) => j.sheetName));
+  const yearJob = jobs.some((j) => isYearSheetName(j.sheetName));
   const order = input.sheetOrder ?? [];
   for (const sheet of order.length > 0 ? order : Object.keys(input.signatures)) {
     const sig = input.signatures[sheet];
     if (covered.has(sheet) || !sig || sig.length === 0) continue;
+    if (yearJob && isYearSheetName(sheet)) continue;
     const sameLayout = jobs.some((j) => {
       const handled = input.signatures[j.sheetName];
       return handled !== undefined && diffSignature(handled, sig).compatible;
