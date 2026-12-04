@@ -4,7 +4,13 @@ import { FileSpreadsheet, FileText, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { UploadChoices } from "@/lib/contracts";
 import { formatNumber } from "@/lib/core/format-sv";
-import { missingChoicesText, statusLabel, statusTone, type QueueItem } from "@/lib/import-ui/queue";
+import {
+  missingChoicesText,
+  sheetLabel,
+  statusLabel,
+  statusTone,
+  type QueueItem,
+} from "@/lib/import-ui/queue";
 import { ChoiceChips } from "./ChoiceChips";
 import { StatusChip } from "./StatusChip";
 
@@ -35,6 +41,7 @@ export function QueueCard({
   const missing = item.status === "needs_choices" ? missingChoicesText(item) : null;
   const removable = item.status !== "reading" && item.status !== "running";
   const Icon = item.format === "sie" || item.format === "csv" ? FileText : FileSpreadsheet;
+  const sheet = sheetLabel(item);
   return (
     <li
       data-testid="queue-card"
@@ -55,7 +62,7 @@ export function QueueCard({
             </p>
             <p className="num text-xs text-muted-foreground">
               {fileSize(item.fileSize)}
-              {item.sheetName ? ` · blad ${item.sheetName}` : ""}
+              {sheet ? ` · blad ${sheet}` : ""}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2" aria-live="polite">

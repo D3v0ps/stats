@@ -331,8 +331,9 @@ export function useImportQueue(
       });
       // Other dropped files of the same new (or changed) report type run with it right away.
       const recognition = toRecognitionTemplate(template);
+      const savedFrom = itemsRef.current.find((i) => i.id === itemId);
       for (const other of itemsRef.current) {
-        if (other.id !== itemId && runsWithSavedTemplate(recognition, other)) {
+        if (other.id !== itemId && runsWithSavedTemplate(recognition, other, savedFrom)) {
           dispatch({ type: "template_saved", id: other.id, template: ref, requires });
         }
       }

@@ -11,6 +11,7 @@ import {
   queueReducer,
   requiredChoices,
   runToken,
+  sheetLabel,
   statusLabel,
   statusTone,
   templateRef,
@@ -283,6 +284,38 @@ describe("queueReducer", () => {
       ["a:1", "MB Restart", "MB Restart", "new"],
     ]);
     expect(statusLabel(s[1]!)).toBe("Ny rapporttyp – mappa");
+  });
+
+  it("names the template on cards that read the same sheet", () => {
+    const invoicing: TemplateRef = {
+      ...TPL,
+      id: "t2",
+      name: "Fakturering",
+      datasetKey: "ip_fakturering",
+    };
+    const none = { month: false, company: false, asOfDate: false };
+    const s = queueReducer(reading(), {
+      type: "recognized",
+      id: "a",
+      jobs: [
+        { ...known(none), sheetName: "2026 " },
+        {
+          kind: "known",
+          sheetName: "2026 ",
+          signature: ["kund", "timmar"],
+          template: invoicing,
+          requires: none,
+          suggestions: SUG,
+        },
+        { kind: "new", sheetName: "Nyförsäljning", signature: ["kund"], suggestions: SUG },
+      ],
+    });
+    expect(s.map((i) => [i.id, i.sourceSheet, i.template?.id, sheetLabel(i)])).toEqual([
+      ["a", "2026 ", "t1", "2026  – Intelliplan – timmar"],
+      ["a:1", "2026 ", "t2", "2026  – Fakturering"],
+      ["a:2", "Nyförsäljning", undefined, "Nyförsäljning"],
+    ]);
+    expect(sheetLabel(reading()[0]!)).toBeNull();
   });
 
   it("runs a new file once its template is saved", () => {

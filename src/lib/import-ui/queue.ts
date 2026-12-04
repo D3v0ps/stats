@@ -53,6 +53,8 @@ export interface QueueItem {
   fileSize: number;
   /** Set for every job of a workbook with several known sheets. */
   sheetName?: string;
+  /** Another card reads the same sheet (with a template for another dataset). */
+  sharedSheet?: boolean;
   /** The sheet the job reads (also when there is only one). */
   sourceSheet?: string;
   /** Normalized headers of that sheet (to recognize it again after a template is saved). */
@@ -196,12 +198,14 @@ export function queueReducer(state: QueueItem[], action: QueueAction): QueueItem
       if (!item || item.status !== "reading" || action.jobs.length === 0) return state;
       const several = action.jobs.length > 1;
       const items = action.jobs.map((job, k): QueueItem => {
+        const shared = action.jobs.some((j, i) => i !== k && j.sheetName === job.sheetName);
         const base: QueueItem = {
           ...item,
           id: k === 0 ? item.id : `${item.id}:${k}`,
           sourceSheet: job.sheetName,
           signature: job.signature,
           ...(several ? { sheetName: job.sheetName } : {}),
+          ...(shared ? { sharedSheet: true } : {}),
           suggestions: job.suggestions,
         };
         if (job.kind === "known") {
@@ -313,6 +317,19 @@ export function queueReducer(state: QueueItem[], action: QueueAction): QueueItem
     case "remove":
       return update(state, action.id, (item) => (ACTIVE.includes(item.status) ? item : null));
   }
+}
+
+/**
+ * What a card says about its sheet: "2026 " for a workbook with several cards, and
+ * "2026  – Bemanning – timmar" when two cards read that sheet with different templates.
+ */
+export function sheetLabel(
+  item: Pick<QueueItem, "sheetName" | "sharedSheet" | "template">,
+): string | null {
+  if (item.sheetName === undefined) return null;
+  return item.sharedSheet && item.template
+    ? `${item.sheetName} – ${item.template.name}`
+    : item.sheetName;
 }
 
 export function duplicateMessage(publishedAt: string): string {

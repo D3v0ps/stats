@@ -1,6 +1,7 @@
 // Recognition: which saved templates fit a dropped workbook. A template with a
 // sheet hint is tried on that sheet, others on the default sheet. Every sheet
-// with a compatible template becomes a job that runs by itself; a sheet that
+// with a compatible template becomes a job that runs by itself (one per dataset
+// when templates for several datasets read the same sheet); a sheet that
 // resembles a template (or has a template of its own) but changed becomes "the
 // file has changed"; a file that resembles nothing becomes a new report type to
 // map. Other visible sheets laid out like a sheet that is handled (the second
@@ -258,25 +259,34 @@ export function planJobs(input: RecognitionInput): Job[] {
           (b.t.updatedAt ?? "").localeCompare(a.t.updatedAt ?? "") ||
           (a.t.id < b.t.id ? -1 : a.t.id > b.t.id ? 1 : 0),
       );
-    const best = ranked[0];
-    const signature = best?.s.atRow ? { signature: best.s.signature } : {};
-    if (best?.m.diff.compatible) {
-      jobs.push({
-        kind: "known",
-        sheetName: sheet,
-        template: best.t,
-        score: best.m.score,
-        ...signature,
-      });
-    } else if (best && resembles(best)) {
-      jobs.push({
-        kind: "drift",
-        sheetName: sheet,
-        template: best.t,
-        score: best.m.score,
-        diff: best.m.diff,
-        ...signature,
-      });
+    // One sheet can feed several datasets, each through a template of its own (the monthly
+    // reconciliation's hours and its invoicing): the ranking picks one template per dataset.
+    const perDataset = new Map<string, (typeof ranked)[number]>();
+    for (const x of ranked) if (!perDataset.has(x.t.datasetKey)) perDataset.set(x.t.datasetKey, x);
+    const firsts = [...perDataset.values()];
+    const at = (x: (typeof ranked)[number]) => (x.s.atRow ? { signature: x.s.signature } : {});
+    const known = firsts.filter((x) => x.m.diff.compatible);
+    const top = firsts[0];
+    if (known.length > 0) {
+      for (const x of known) {
+        jobs.push({ kind: "known", sheetName: sheet, template: x.t, score: x.m.score, ...at(x) });
+      }
+    } else if (top && resembles(top)) {
+      // Templates mapped from the same layout for other datasets changed along with it; a
+      // template that merely resembles the sheet is not offered on top of the closest one.
+      for (const x of firsts) {
+        if (x !== top && !diffSignature(top.t.headerSignature, x.t.headerSignature).compatible) {
+          continue;
+        }
+        jobs.push({
+          kind: "drift",
+          sheetName: sheet,
+          template: x.t,
+          score: x.m.score,
+          diff: x.m.diff,
+          ...at(x),
+        });
+      }
     } else if (matches.some((x) => ruledOut(x) && resembles(x))) {
       // Only the other company's template fits: the user maps one for this company.
       jobs.push({ kind: "new", sheetName: sheet });
@@ -324,9 +334,14 @@ export function planJobs(input: RecognitionInput): Job[] {
  */
 export function runsWithSavedTemplate(
   template: RecognitionTemplate,
-  item: Pick<QueueItem, "status" | "signature" | "sourceSheet" | "suggestions">,
+  item: Pick<QueueItem, "status" | "signature" | "sourceSheet" | "suggestions" | "fileId">,
+  /** The card the template was saved from: its sheet's other cards are other datasets'. */
+  savedFrom?: Pick<QueueItem, "fileId" | "sourceSheet">,
 ): boolean {
   if ((item.status !== "new" && item.status !== "drift") || !item.signature) return false;
+  if (savedFrom?.fileId === item.fileId && savedFrom.sourceSheet === item.sourceSheet) {
+    return false;
+  }
   if (
     template.sheetHint &&
     item.sourceSheet &&
